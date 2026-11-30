@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageFlock, batchBaseMass, cohortCounts, feedModel, hatchRate, incubation, batchResult, cohortAge, cohortCount, dailyAverage, dailyHistory, flockCount, ingredientMass,
-  eggMonths, eggStats, isAdditive, lastBatchMass, mixtureCost, purchaseNeed, recipeComposition, remainingMix, roundPurchase, savings, scaleBatch,
+  cohortBirth, eggMonths, eggStats, isAdditive, layingHens, lastBatchMass, mixtureCost, purchaseNeed, recipeComposition, remainingMix, roundPurchase, savings, scaleBatch,
   scaleRecipe, stock, supplyForecast, validCohortHistory} from '../src/calc/index.js';
 import {decodeBackup, encodeBackup} from '../src/backup.js';
 import {record} from '../src/db.js';
@@ -635,4 +635,32 @@ test('jajka: kopia z jajkami i stara kopia bez jajek', () => {
   const twice = JSON.parse(encodeBackup(data, today));
   twice.data.eggs.push(record({date:'2026-11-20', count:3}));
   assert.throws(() => decodeBackup(JSON.stringify(twice)), /kopii/);
+});
+
+test('nioski: młode kury liczą się od progu wieku z Ustawień, dorosłe bez wieku od razu', () => {
+  const {data} = fixture();
+  const adults = record({name:'Stare', hens:20, roosters:3, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null});
+  // Wyklute 1.05, przeniesione w 18. tygodniu (4.09): 6 kur, 4 koguty.
+  const young = record({name:'Klucie', hens:6, roosters:4, dateKind:'hatch', date:'2026-05-01', weeks:null, mark:'', notes:'', joined:'2026-09-04',
+    rearing:{method:'incubator', setDate:'2026-04-10', eggs:15, infertile:null, dead:null, hatched:10, chicks:10, feedFrom:'2026-06-15'}});
+  const bought = record({name:'Kupione', hens:5, roosters:0, dateKind:'purchase', date:'2026-09-01', weeks:16, mark:'', notes:'', rearing:null});
+  data.cohorts.push(adults, young, bought);
+  assert.equal(cohortBirth(adults), null);
+  assert.equal(cohortBirth(young), '2026-05-01');
+  assert.equal(cohortBirth(bought), '2026-05-12');
+  // 22 tyg. od 1.05 = 2.10; od 12.05 = 13.10.
+  assert.equal(layingHens(data.cohorts, data.cohortChanges, '2026-09-10'), 20);
+  assert.equal(layingHens(data.cohorts, data.cohortChanges, '2026-10-01'), 20);
+  assert.equal(layingHens(data.cohorts, data.cohortChanges, '2026-10-02'), 26);
+  assert.equal(layingHens(data.cohorts, data.cohortChanges, '2026-10-13'), 31);
+  assert.equal(layingHens(data.cohorts, data.cohortChanges, '2026-09-10', 18), 26);
+  // Nieśność w danym dniu: 13 jaj na 20 niosek, a od progu 26 → 65% i 50%.
+  data.eggs.push(record({date:'2026-09-20', count:13}), record({date:'2026-10-05', count:13}));
+  data.settings[0].layingWeeks = 22;
+  const derived = derive(data, '2026-10-10');
+  near(eggPeriod(data, derived, '2026-09-20', '2026-09-20').rate, .65);
+  near(eggPeriod(data, derived, '2026-10-05', '2026-10-05').rate, .5);
+  assert.match(eggsView({...ctxOf(data, '2026-10-10')}, 'flock').body, /średnio 23 kury od 22 tyg\./);
+  // Kopia z progiem.
+  assert.equal(decodeBackup(encodeBackup(data, today)).settings[0].layingWeeks, 22);
 });

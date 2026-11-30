@@ -1,4 +1,4 @@
-import {addDays, batchAdditives, batchBaseMass, batchOil, batchResult, cohortAge, cohortCounts, cohortEvents, cohortStage, dailyHistory,
+import {addDays, defaultLayingWeeks, batchAdditives, batchBaseMass, batchOil, batchResult, cohortAge, cohortCounts, cohortEvents, cohortStage, dailyHistory,
   dateOf, dayNumber, daysBetween, eggMonths, flockEventKind, hatchRate, incubation, isAdditive, isOwn, weeksOld, lastBatchMass, mixtureCost, nowPoint, purchaseNeed,
   recipeComposition, roundPurchase, savings, scaleBatch} from './calc/index.js';
 import {live} from './db.js';
@@ -618,7 +618,8 @@ export function eggsView(ctx, origin) {
     caption:stats.days ? t.daysEntered(fmt.number(stats.days)) : t.eggsHelp, after:action});
   const tiles = stats.days ? `<div class="tiles">
     ${tile({label:t.layRate, value:stats.rate != null ? figure(rateText(stats)) : '—',
-      caption:stats.rate != null ? t.henAverage(fmt.hens(stats.hens)) : t.addHens})}
+      caption:stats.rate != null ? t.henAverage(fmt.hens(stats.hens), fmt.number(ctx.derived.settings.layingWeeks ?? defaultLayingWeeks))
+        : t.addHens})}
     ${tile({label:t.mixPerEgg, value:stats.perEgg != null ? figure(fmt.money(stats.perEgg)) : '—',
       caption:stats.perEgg != null ? t.fromUseAndPrices : t.noPrices})}</div>` : '';
   const months = eggMonths(entries);

@@ -1,5 +1,5 @@
 import {live, record} from './db.js';
-import {addDays, averageFlock, batchBaseMass, batchResult, baseShare, cohortStage, dayNumber, eggStats, exhaustPoint, feedModel, flockCount,
+import {addDays, averageFlock, batchBaseMass, batchResult, baseShare, cohortStage, dayNumber, defaultLayingWeeks, eggStats, exhaustPoint, feedModel, flockCount, layingHens,
   costPrice, isOwn, mixtureCost, nowPoint, recipeComposition, stock, supplyForecast} from './calc/index.js';
 
 export const latestFirst = (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
@@ -109,7 +109,7 @@ function pricedItems(batch, data) {
   });
 }
 
-// Statystyki jaj w okresie. Pasza na dzień = zużycie na sztukę × kury i koguty w kurniku (bez piskląt),
+// Statystyki jaj w okresie. Nieśność liczona na nioski (kury od progu wieku z Ustawień). Pasza na dzień = zużycie na sztukę × kury i koguty w kurniku (bez piskląt),
 // cena kg = partia, którą wtedy karmiono (najnowsza z początkiem nie później), a przed pierwszą partią – aktualna receptura.
 export function eggPeriod(data, derived, from, to) {
   const {model, composition} = derived;
@@ -123,7 +123,8 @@ export function eggPeriod(data, derived, from, to) {
     const grams = model.perBird != null ? model.perBird * counts(date).total : model.daily;
     return grams / 1000 * cost.perKg;
   };
-  return eggStats(derived.eggs, from, to, date => counts(date).hens, feedCostOn);
+  const weeks = derived.settings.layingWeeks ?? defaultLayingWeeks;
+  return eggStats(derived.eggs, from, to, date => layingHens(data.cohorts, data.cohortChanges, date, weeks), feedCostOn);
 }
 
 export function batchStats(batch, data, derived, today) {

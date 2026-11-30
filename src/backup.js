@@ -155,7 +155,8 @@ function decodeData(source) {
   requireThat(data.settings.length === 1 && !settings.deleted && int(settings.revision) &&
     int(settings.threshold,1,3650) && int(settings.defaultDaily,1,10000000000) &&
     (settings.readyPrice === null || int(settings.readyPrice,1,10000000000)) && optionalDate(settings.lastExport) &&
-    (settings.defaultPerBird === undefined || int(settings.defaultPerBird,1,1000)));
+    (settings.defaultPerBird === undefined || int(settings.defaultPerBird,1,1000)) &&
+    (settings.layingWeeks === undefined || int(settings.layingWeeks,1,200)));
   refreshPrices(data);
   return normalizeData(data);
 }

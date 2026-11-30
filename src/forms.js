@@ -1,4 +1,4 @@
-import {addDays, batchResult, cohortCounts, cohortEvents, cohortStage, defaultPerBird, flockEventKind, ingredientMass, isAdditive, lastBatchMass, recipeBaseItems,
+import {addDays, batchResult, cohortCounts, cohortEvents, cohortStage, defaultLayingWeeks, defaultPerBird, flockEventKind, ingredientMass, isAdditive, lastBatchMass, recipeBaseItems,
   recipeComposition, scaleBatch, stock, validCohortHistory} from './calc/index.js';
 import {live, record} from './db.js';
 import {find, isFinished, put, putBatch, remove, removeBatch, removeRecipe, showAmount} from './model.js';
@@ -969,6 +969,8 @@ export function settingsForm(ctx, origin) {
         : field('default-daily', t.defaultDaily, asInput(settings.defaultDaily / 1000), {mode:'decimal'})}
       <p class="muted">${t.defaultDailyHelp}</p>
       ${priceInput('ready', t.readyPrice, settings.readyPrice === null ? null : settings.readyPrice / 100)}
+      ${hasFlock ? field('laying-weeks', t.layingWeeks, asInput(settings.layingWeeks ?? defaultLayingWeeks), {mode:'numeric'}) +
+        '<p class="muted">' + t.layingWeeksHelp + '</p>' : ''}
       <section class="card stack tight"><h2>${t.backup}</h2>
         <p class="muted">${settings.lastExport ? t.lastBackup(fmt.fullDate(settings.lastExport)) : t.noBackup}</p>
         <p class="muted">${t.backupHelp}</p>
@@ -983,7 +985,8 @@ export function settingsForm(ctx, origin) {
         : {defaultDaily:Math.round(readNumber(value('default-daily'), 'default-daily', amountOptions) * 1000)};
       const entered = readNumber(value('ready'), 'ready', {optional:true, min:.01, max:100000000, digits:2});
       const readyPrice = entered === null ? null : Math.round(entered * 100);
-      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage}), parent);
+      const laying = hasFlock ? {layingWeeks:readNumber(value('laying-weeks'), 'laying-weeks', {min:1, max:200, digits:0})} : {};
+      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage, ...laying}), parent);
     },
     change(target) {
       if (target.id === 'backup-file' && target.files[0]) return ctx.importBackup(target.files[0]);

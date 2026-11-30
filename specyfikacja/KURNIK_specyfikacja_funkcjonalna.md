@@ -132,6 +132,7 @@ Bez statusów nieśności, bez przypomnień o prześwietlaniu jaj, bez magazynu 
 - Próg ostrzeżenia w dniach (domyślnie 30).
 - Ile zjada jeden ptak dziennie, zanim zbierze się historia (domyślnie 120 g); bez stada zamiast tego kg dziennie (domyślnie 3,7 kg).
 - Cena gotowej paszy (opcjonalnie).
+- Od ilu tygodni kury liczą się jako nioski (domyślnie 22; tylko gdy jest stado).
 - Kopia danych: „Zrób kopię” (udostępnienie pliku, a gdy telefon nie umie udostępnić — pobranie), „Pobierz plik kopii”, „Wczytaj kopię”.
 - Po 30 dniach od ostatniej kopii ekran Start pokazuje przypomnienie z przyciskiem „Zrób kopię”.
 
@@ -167,7 +168,7 @@ Wersja 1.5.0 obejmuje oba dawne etapy (receptury, mieszanie, magazyn, stado, kos
 | `cohorts` | nazwa, `hens`, `roosters`, `dateKind` (`purchase` / `hatch`), data (wyklucia albo zakupu; przy kluciu pusta), wiek przy zakupie, oznaczenie; `rearing` (klucie i pisklęta: `method`, `setDate`, `eggs`, `infertile`, `dead`, `hatched`, `chicks`, `feedFrom`) albo `null`; `joined` = dzień przeniesienia do stada |
 | `cohortChanges` | rocznik, `type` (`add` / `loss`), `sex` (`hens` / `roosters` / `young`), liczba, data, uwaga |
 | `eggs` | data, liczba jaj (najwyżej jeden aktywny wpis na dzień) |
-| `settings` | próg, zużycie domyślne w g na ptaka (`defaultPerBird`) i w kg dziennie (`defaultDaily`), cena gotowej paszy, data ostatniej kopii, licznik zapisów |
+| `settings` | próg, `layingWeeks` (próg wieku niosek, brak = 22), zużycie domyślne w g na ptaka (`defaultPerBird`) i w kg dziennie (`defaultDaily`), cena gotowej paszy, data ostatniej kopii, licznik zapisów |
 
 Każdy wpis ma UUID, datę utworzenia i znacznik usunięcia.
 
@@ -201,7 +202,7 @@ Masy w gramach, kwoty w groszach; kilogramy i złote tylko na ekranie.
 11. **Ile dokupić** na N dni (60 i 90) = średnie zużycie × r × N − (stan + r × mieszanka, która została). Wynik ≤ 0: „Wystarczy na dłużej niż 2 (3) miesiące”. Zaokrąglenie w górę do pełnych kg, dla litrów do 0,1 l.
 12. Domyślna masa mieszania = masa bez dodatków ostatniej partii (najpóźniejsza data mieszania); bez partii 100 kg.
 13. **Zużycie mieszanki** między dwiema chwilami = g na ptaka × suma (liczba ptaków w dniu × część dnia). g na ptaka = zjedzona masa 3 ostatnich zakończonych partii / ptakodni w ich okresach (wspólne dni liczone raz). Liczą się ptaki głównego stada oraz pisklęta od dnia przejścia na mieszankę do dnia przeniesienia. Dni przed pierwszym rocznikiem w stadzie liczą się z liczbą ptaków z dnia, w którym ten rocznik się zaczyna. Dziś = pół dnia. Zużycie dziś = g na ptaka × ptaki dziś; z niego liczy się „Na ile starcza 100 kg”, prognozy zapasu i „Ile dokupić”. Bez stada: kg dziennie × dni.
-14. **Jajka** w okresie (tylko dni z wpisem): średnio dziennie = suma jaj / liczba wpisanych dni. **Nieśność** = suma jaj / suma kur w kurniku w te dni (bez kogutów i piskląt). **Mieszanka na 1 jajo** = suma kosztu mieszanki w te dni / suma jaj; koszt dnia = g na ptaka (wzór 13) × kury i koguty w kurniku × koszt kg partii, którą wtedy karmiono (najnowsza z początkiem nie później; przed pierwszą partią aktualna receptura). Brak ceny któregokolwiek dnia = brak wyniku. Bez stada koszt dnia = zużycie dziennie.
+14. **Jajka** w okresie (tylko dni z wpisem): średnio dziennie = suma jaj / liczba wpisanych dni. **Nieśność** = suma jaj / suma niosek w te dni. Nioska = kura w kurniku w wieku co najmniej progu z Ustawień (domyślnie 22 tyg.); wiek od wyklucia albo od zakupu − wiek przy zakupie; kupione dorosłe bez wieku liczą się od razu, kupione pisklęta bez wieku od dnia zakupu. Starsze kury zostają w mianowniku. **Mieszanka na 1 jajo** = suma kosztu mieszanki w te dni / suma jaj; koszt dnia = g na ptaka (wzór 13) × kury i koguty w kurniku × koszt kg partii, którą wtedy karmiono (najnowsza z początkiem nie później; przed pierwszą partią aktualna receptura). Brak ceny któregokolwiek dnia = brak wyniku. Bez stada koszt dnia = zużycie dziennie.
 
 ---
 

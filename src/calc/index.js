@@ -421,3 +421,25 @@ export function eggMonths(entries) {
     return {month, from:month + '-01', to:last};
   });
 }
+
+// Nioski: kury w kurniku w wieku co najmniej `weeks` tygodni. Dzień wyklucia: wyklucie albo zakup − wiek przy zakupie.
+// Kupione dorosłe bez wieku liczą się od razu; kupione pisklęta bez wieku – jak w dniu zakupu (0 tyg.).
+export const defaultLayingWeeks = 22;
+
+export function cohortBirth(cohort) {
+  if (!cohort.date) return null;
+  if (cohort.dateKind === 'hatch') return cohort.date;
+  if (cohort.weeks != null) return addDays(cohort.date, -cohort.weeks * 7);
+  return cohort.rearing ? cohort.date : null;
+}
+
+export function layingHens(cohorts, changes, date, weeks = defaultLayingWeeks) {
+  let total = 0;
+  for (const cohort of cohorts) {
+    if (cohort.deleted) continue;
+    const birth = cohortBirth(cohort);
+    if (birth && date < addDays(birth, weeks * 7)) continue;
+    total += cohortCounts(cohort, changes, date).hens;
+  }
+  return total;
+}
