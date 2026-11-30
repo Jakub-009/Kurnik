@@ -993,3 +993,47 @@ export function settingsForm(ctx, origin) {
       if (action === 'export' || action === 'share') return ctx.exportBackup(action === 'share');
     }};
 }
+
+// Jajka: jeden wpis na dzień. Wpis na dzień, który już jest, zastępuje stary.
+// „egg-form/new” otwiera dzisiejszy wpis, jeśli jest; po zmianie daty zapis trafia do wybranego dnia, a nie przenosi dzisiejszego.
+export function eggForm(ctx, id = 'new', origin) {
+  const from = ['start', 'flock'].includes(origin) ? origin : 'start';
+  const parent = 'eggs/' + from;
+  const entries = ctx.derived.eggs;
+  const fresh = id === 'new';
+  const old = fresh ? entries.find(row => row.date === ctx.today) ?? null : get(ctx, 'eggs', id);
+  if (!fresh && !old) return missing(parent);
+  const onDay = date => entries.find(row => row.date === date) ?? null;
+  const other = date => {
+    const row = onDay(date);
+    return row && row.id !== old?.id ? row : null;
+  };
+  const takenText = date => other(date) ? t.eggDayTaken(fmt.eggs(other(date).count)) : '';
+  const date = old?.date ?? ctx.today;
+  return {title:old ? t.eggs : t.enterEggs, parent, form:true,
+    body:form(`${numberField('count', t.eggsCount, asInput(old?.count, 0), t.pcs, 'numeric')}
+      ${dateInput(ctx, 'date', t.date, date)}
+      <p class="muted" id="egg-taken"${takenText(date) ? '' : ' hidden'}>${html(takenText(date))}</p>
+      <p class="muted">${t.eggsHelp}</p>`, t.save, Boolean(old)),
+    // Po wyrenderowaniu ekran ustawia fokus na tytule, więc pole liczby dostaje go chwilę później.
+    mount() { setTimeout(() => document.getElementById('count')?.focus(), 0); },
+    change(target) {
+      if (target.id !== 'date') return;
+      const output = document.getElementById('egg-taken');
+      output.textContent = takenText(target.value);
+      output.hidden = !output.textContent;
+    },
+    submit() {
+      const count = readNumber(value('count'), 'count', {digits:0, min:0, max:100000});
+      const day = readDate(value('date'), 'date', undefined, ctx.today);
+      return ctx.commit(data => {
+        if (fresh) return put(data, 'eggs', onDay(day), {date:day, count});
+        const replaced = other(day);
+        if (replaced) remove(data, 'eggs', replaced.id);
+        return put(data, 'eggs', old, {date:day, count});
+      }, parent);
+    },
+    action(action) {
+      if (action === 'delete') return ctx.commit(data => remove(data, 'eggs', old.id), parent, t.deleted);
+    }};
+}

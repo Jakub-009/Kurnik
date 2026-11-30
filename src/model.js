@@ -1,5 +1,5 @@
 import {live, record} from './db.js';
-import {addDays, averageFlock, batchBaseMass, batchResult, baseShare, cohortStage, dayNumber, exhaustPoint, feedModel, flockCount,
+import {addDays, averageFlock, batchBaseMass, batchResult, baseShare, cohortStage, dayNumber, eggStats, exhaustPoint, feedModel, flockCount,
   costPrice, isOwn, mixtureCost, nowPoint, recipeComposition, stock, supplyForecast} from './calc/index.js';
 
 export const latestFirst = (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
@@ -95,8 +95,35 @@ export function derive(data, today) {
   const flock = flockCount(data.cohorts, data.cohortChanges, today);
   const cohorts = live(data.cohorts).filter(row => cohortStage(row) === 'flock');
   const rearing = live(data.cohorts).filter(row => cohortStage(row) !== 'flock');
+  const eggs = live(data.eggs ?? []).sort(latestFirst);
   return {rearing, settings, ingredients, recipes, batches, current, composition, daily, model, active, openStatus, mixed,
-    runsOutAt, stocks, flock, cohorts};
+    runsOutAt, stocks, flock, cohorts, eggs};
+}
+
+// Pozycje partii z cenami. Partie zapisane, zanim składnik oznaczono jako własny, nie mają jego ceny – bierzemy ją ze składnika.
+function pricedItems(batch, data) {
+  return batch.items.map(item => {
+    if (item.price) return item;
+    const ingredient = data.ingredients.find(row => row.id === item.ingredientId);
+    return isOwn(ingredient) ? {...item, price:costPrice(ingredient), free:!ingredient.ownPrice} : item;
+  });
+}
+
+// Statystyki jaj w okresie. Pasza na dzień = zużycie na sztukę × kury i koguty w kurniku (bez piskląt),
+// cena kg = partia, którą wtedy karmiono (najnowsza z początkiem nie później), a przed pierwszą partią – aktualna receptura.
+export function eggPeriod(data, derived, from, to) {
+  const {model, composition} = derived;
+  const fallback = composition ? mixtureCost([...composition.items, ...composition.additives]) : {kind:'none'};
+  const priced = derived.batches.slice().sort((a, b) => b.start.localeCompare(a.start) || b.createdAt.localeCompare(a.createdAt))
+    .map(batch => ({start:batch.start, cost:mixtureCost(pricedItems(batch, data))}));
+  const counts = date => flockCount(data.cohorts, data.cohortChanges, date);
+  const feedCostOn = date => {
+    const cost = priced.find(row => row.start <= date)?.cost ?? fallback;
+    if (cost.kind !== 'full') return null;
+    const grams = model.perBird != null ? model.perBird * counts(date).total : model.daily;
+    return grams / 1000 * cost.perKg;
+  };
+  return eggStats(derived.eggs, from, to, date => counts(date).hens, feedCostOn);
 }
 
 export function batchStats(batch, data, derived, today) {
@@ -108,12 +135,7 @@ export function batchStats(batch, data, derived, today) {
   };
   const until = finished ? batch.end : today;
   const birds = result.daily == null ? 0 : averageFlock(data.cohorts, data.cohortChanges, batch.start, until);
-  // Partie zapisane, zanim składnik oznaczono jako własny, nie mają jego ceny – bierzemy ją ze składnika.
-  const items = batch.items.map(item => {
-    if (item.price) return item;
-    const ingredient = data.ingredients.find(row => row.id === item.ingredientId);
-    return isOwn(ingredient) ? {...item, price:costPrice(ingredient), free:!ingredient.ownPrice} : item;
-  });
+  const items = pricedItems(batch, data);
   return {...result, finished, birds, cost:mixtureCost(items), freeItems:items.filter(item => item.free).map(item => item.name),
     remaining: finished ? batch.remaining * baseShare(batch) : open?.remaining};
 }

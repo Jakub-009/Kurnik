@@ -391,3 +391,33 @@ export function cohortAge(cohort, today) {
   const months = (currentYear - year) * 12 + currentMonth - month - Number(currentDay < day);
   return {months: Math.max(0, months), minimum};
 }
+
+// ===== Jajka =====
+// Wpis to jeden dzień, w którym wiadomo, ile zniosły wszystkie kury. Dni bez wpisu są pomijane, nie liczą się jako zero.
+// hensOn(date) – kury w kurniku tego dnia (bez kogutów i piskląt).
+// feedCostOn(date) – grosze za paszę zjedzoną tego dnia przez kury i koguty albo null, gdy brakuje cen.
+export function eggStats(entries, from, to, hensOn, feedCostOn) {
+  const days = entries.filter(row => !row.deleted && row.date >= from && row.date <= to);
+  const eggs = days.reduce((sum, row) => sum + row.count, 0);
+  const henDays = days.reduce((sum, row) => sum + hensOn(row.date), 0);
+  let cents = 0;
+  let priced = days.length > 0;
+  for (const row of days) {
+    const cost = feedCostOn ? feedCostOn(row.date) : null;
+    if (cost == null) { priced = false; break; }
+    cents += cost;
+  }
+  return {days:days.length, eggs, perDay:days.length ? eggs / days.length : null,
+    hens:days.length ? henDays / days.length : null, rate:henDays > 0 ? eggs / henDays : null,
+    perEgg:priced && eggs > 0 ? cents / eggs : null};
+}
+
+// Miesiące z wpisami, od najnowszego: {month:'2026-11', from, to}.
+export function eggMonths(entries) {
+  const months = [...new Set(entries.filter(row => !row.deleted).map(row => row.date.slice(0, 7)))].sort().reverse();
+  return months.map(month => {
+    const [year, number] = month.split('-').map(Number);
+    const last = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+    return {month, from:month + '-01', to:last};
+  });
+}

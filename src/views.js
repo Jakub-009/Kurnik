@@ -1,8 +1,8 @@
 import {addDays, batchAdditives, batchBaseMass, batchOil, batchResult, cohortAge, cohortCounts, cohortEvents, cohortStage, dailyHistory,
-  dateOf, dayNumber, daysBetween, flockEventKind, hatchRate, incubation, isAdditive, isOwn, weeksOld, lastBatchMass, mixtureCost, nowPoint, purchaseNeed,
+  dateOf, dayNumber, daysBetween, eggMonths, flockEventKind, hatchRate, incubation, isAdditive, isOwn, weeksOld, lastBatchMass, mixtureCost, nowPoint, purchaseNeed,
   recipeComposition, roundPurchase, savings, scaleBatch} from './calc/index.js';
 import {live} from './db.js';
-import {batchStats, find, isFinished, latestFirst, showAmount} from './model.js';
+import {batchStats, eggPeriod, find, isFinished, latestFirst, showAmount} from './model.js';
 import {button, details, empty, figure, headLink, hero, html, line, link, listCard, side, sideCount, strip, textLink, tile} from '../ui/components.js';
 import * as fmt from '../ui/format.js';
 import {icon} from '../ui/icons.js';
@@ -210,7 +210,8 @@ export function start(ctx) {
   const {settings} = derived;
   const last = settings.lastExport;
   const due = daysBetween(last ?? settings.createdAt.slice(0, 10), today) > 30;
-  const tiles = [flockTile(ctx), useTile(ctx), ...derived.rearing.map(cohort => rearingTile(cohort, ctx)), costTile(ctx)].filter(Boolean);
+  const tiles = [flockTile(ctx), eggTile(ctx, 'start'), useTile(ctx), ...derived.rearing.map(cohort => rearingTile(cohort, ctx)),
+    costTile(ctx)].filter(Boolean);
   return {title:t.appName, subtitle:fmt.headingDate(today), body:`<div class="stack">
     ${nextMixHero(ctx)}${needsStrip(ctx)}
     <div class="tiles">${tiles.join('')}</div>
@@ -509,7 +510,7 @@ export function flockView(ctx) {
   }).join('');
   return {title:t.flock, body:`<div class="stack">
     ${top}
-    ${rearing.length ? '<div class="tiles">' + rearing.map(cohort => rearingTile(cohort, ctx)).join('') + '</div>' : ''}
+    <div class="tiles">${[eggTile(ctx, 'flock'), ...rearing.map(cohort => rearingTile(cohort, ctx))].join('')}</div>
     ${cohorts.length ? listCard(t.cohorts, rows, headLink(t.newMale, 'cohort-form')) : ''}
     <div>${textLink(t.addRearing, 'rearing-form', 'plus')}</div></div>`};
 }
@@ -585,6 +586,54 @@ export function cohortView(ctx, id) {
     ${listCard(t.changes, historyRows(ctx, cohort) + firstRow +
       (rearing ? line({title:fmt.fullDate(cohort.date), strong:false, sub:html((hatched ? t.hatchedRow : t.startedRow).toLowerCase()),
         value:html(fmt.chicks(rearing.chicks))}) : ''))}</div>`};
+}
+
+// ───────────── Jajka ─────────────
+// Liczone są tylko dni z wpisem. Nieśność = jaja ÷ kury w kurniku (bez kogutów i piskląt) w te same dni.
+
+const eggOrigins = ['start', 'flock'];
+const last30 = (ctx, today = ctx.today) => eggPeriod(ctx.data, ctx.derived, addDays(today, -29), today);
+const perDay = stats => fmt.number(stats.perDay, 1);
+const rateText = stats => fmt.number(stats.rate * 100) + '%';
+
+function eggTile(ctx, origin) {
+  const entries = ctx.derived.eggs;
+  const route = 'eggs/' + origin;
+  const today = entries.find(row => row.date === ctx.today);
+  const stats = last30(ctx);
+  if (!stats.days) return tile({label:t.eggs, value:'—', caption:entries.length ? t.last30Short : t.enterTodayEggs, route});
+  return tile({label:t.eggs, value:figure(perDay(stats), t.perDayUnit),
+    caption:today ? t.todayWord + ' ' + fmt.eggs(today.count) : t.last30Short, route});
+}
+
+export function eggsView(ctx, origin) {
+  const from = eggOrigins.includes(origin) ? origin : 'start';
+  const entries = ctx.derived.eggs;
+  const today = entries.find(row => row.date === ctx.today);
+  const stats = last30(ctx);
+  const action = `<div class="hero-action">${link(today ? t.edit : t.enterEggs, 'egg-form/' + (today ? today.id : 'new') + '/' + from,
+    today ? 'tonal' : 'filled', today ? 'edit' : 'plus')}</div>`;
+  const top = hero({label:t.last30, value:stats.days ? figure(perDay(stats), t.perDayUnit) : '—',
+    sides:today ? [side(t.todayWord, fmt.number(today.count))] : [],
+    caption:stats.days ? t.daysEntered(fmt.number(stats.days)) : t.eggsHelp, after:action});
+  const tiles = stats.days ? `<div class="tiles">
+    ${tile({label:t.layRate, value:stats.rate != null ? figure(rateText(stats)) : '—',
+      caption:stats.rate != null ? t.henAverage(fmt.hens(stats.hens)) : t.addHens})}
+    ${tile({label:t.mixPerEgg, value:stats.perEgg != null ? figure(fmt.money(stats.perEgg)) : '—',
+      caption:stats.perEgg != null ? t.fromUseAndPrices : t.noPrices})}</div>` : '';
+  const months = eggMonths(entries);
+  const monthRows = months.map(({month, from: start, to}) => {
+    const row = eggPeriod(ctx.data, ctx.derived, start, to);
+    const sub = [t.daysEntered(fmt.number(row.days)), row.rate != null ? rateText(row) : '',
+      row.perEgg != null ? t.perEggShort(fmt.money(row.perEgg)) : ''].filter(Boolean).join(' · ');
+    return line({title:fmt.monthName(month), sub:html(sub), value:html(perDay(row) + ' ' + t.perDayUnit)});
+  }).join('');
+  const entryRows = entries.slice(0, 31).map(row => line({title:fmt.fullDate(row.date), strong:false,
+    value:html(fmt.eggs(row.count)), route:'egg-form/' + row.id + '/' + from})).join('');
+  return {title:t.eggs, parent:from, body:`<div class="stack">
+    ${top}${tiles}
+    ${months.length > 1 ? listCard(t.byMonth, monthRows) : ''}
+    ${listCard(t.eggEntries, entryRows || '<div class="r-row"><small>' + html(t.noEggEntries) + '</small></div>')}</div>`};
 }
 
 export function missing(parent = 'start') {

@@ -8,6 +8,7 @@ const dateFormats = {
   full: new Intl.DateTimeFormat(locale, {day:'2-digit', month:'2-digit', year:'numeric', timeZone:'UTC'}),
   heading: new Intl.DateTimeFormat(locale, {weekday:'long', month:'long', day:'numeric', timeZone:'UTC'}),
   month: new Intl.DateTimeFormat(locale, {month:'2-digit', year:'2-digit', timeZone:'UTC'}),
+  monthName: new Intl.DateTimeFormat(locale, {month:'long', year:'numeric', timeZone:'UTC'}),
   day: new Intl.DateTimeFormat(locale, {day:'numeric', month:'short', timeZone:'UTC'}),
   dayYear: new Intl.DateTimeFormat(locale, {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}),
 };
@@ -79,3 +80,9 @@ export function age({months, minimum}) {
 export const preciseMass = grams => number(grams / 1000, 2) + ' kg';
 export const precise = (value, unit) => number(value, unit === 'l' ? 3 : 2) + ' ' + unit;
 export const monthYear = value => dateFormats.month.format(new Date(value));
+
+// „listopad 2026” z „2026-11”.
+export const monthName = month => {
+  const text = dateFormats.monthName.format(new Date(month + '-01'));
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+};

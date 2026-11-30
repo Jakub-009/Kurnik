@@ -16,10 +16,11 @@ Aplikacja odpowiada na pytania:
 - Ile mam składników w magazynie, na ile wystarczą i ile dokupić?
 - Ile mam kur i ile mają lat?
 - (opcjonalnie) Ile kosztuje moja mieszanka?
+- Ile jaj dziennie, jaka nieśność i ile mieszanki idzie na jedno jajo?
 
 **Zasada nadrzędna: prosto i bez funkcji dla funkcji.** Nowa funkcja wchodzi tylko wtedy, gdy odpowiada na jedno z pytań powyżej i nie dokłada pracy przy codziennym używaniu.
 
-**Poza zakresem:** ewidencja jaj, sprzedaż, finanse hodowli, kasa, wydatki, nieśność i statusy niosek, koszt jajka, wielu użytkowników, logowanie, synchronizacja, powiadomienia push, ciemny motyw.
+**Poza zakresem:** pełna ewidencja jaj (stan, rozchód, sprzedaż), finanse hodowli, kasa, wydatki, statusy niosek, pełny koszt jajka (poza mieszanką), wielu użytkowników, logowanie, synchronizacja, powiadomienia push, ciemny motyw.
 
 Kod pisze AI, właściciel wdraża i testuje. Dlatego specyfikacja podaje wiążące wzory (sekcja 7) i przykłady testowe (sekcja 8).
 
@@ -119,6 +120,13 @@ Start pokazuje kartę klucia albo piskląt, gdy są.
 
 Bez statusów nieśności, bez przypomnień o prześwietlaniu jaj, bez magazynu paszy kupnej.
 
+### 4.5a. Jajka (od wersji 1.10)
+
+- **Wpis:** data (domyślnie dziś) i liczba jaj. Jeden wpis na dzień; nowy wpis na dzień, który już jest, zastępuje stary (formularz o tym uprzedza). „Wpisz jajka”, gdy dziś już jest wpis, otwiera ten wpis.
+- **Wpisuje się tylko pełne dni** (wiadomo, ile zniosły wszystkie kury). Dni bez wpisu są pomijane, nie liczą się jako zero.
+- **Ekran Jajka** (z kafelka „Jajka” na Starcie i na ekranie Kury): ostatnie 30 dni — średnio dziennie i liczba wpisanych dni; nieśność; mieszanka na 1 jajo; lista miesięcy (gdy są co najmniej 2) do porównania pór roku; ostatnie 31 wpisów.
+- Bez stanu jaj, rozchodu, sprzedaży i kasy.
+
 ### 4.6. Ustawienia i kopia
 
 - Próg ostrzeżenia w dniach (domyślnie 30).
@@ -158,19 +166,20 @@ Wersja 1.5.0 obejmuje oba dawne etapy (receptury, mieszanie, magazyn, stado, kos
 | `batches` | receptura i jej nazwa (kopia), data mieszania, start, koniec (dzień po ostatnim dniu karmienia), `mass` (bez dodatków), `massBasis: 'base'`, pozycje (dodatki z `additive: true`, litry w `millilitres`), pozostałość |
 | `cohorts` | nazwa, `hens`, `roosters`, `dateKind` (`purchase` / `hatch`), data (wyklucia albo zakupu; przy kluciu pusta), wiek przy zakupie, oznaczenie; `rearing` (klucie i pisklęta: `method`, `setDate`, `eggs`, `infertile`, `dead`, `hatched`, `chicks`, `feedFrom`) albo `null`; `joined` = dzień przeniesienia do stada |
 | `cohortChanges` | rocznik, `type` (`add` / `loss`), `sex` (`hens` / `roosters` / `young`), liczba, data, uwaga |
+| `eggs` | data, liczba jaj (najwyżej jeden aktywny wpis na dzień) |
 | `settings` | próg, zużycie domyślne w g na ptaka (`defaultPerBird`) i w kg dziennie (`defaultDaily`), cena gotowej paszy, data ostatniej kopii, licznik zapisów |
 
 Każdy wpis ma UUID, datę utworzenia i znacznik usunięcia.
 
 **Zgodność ze starszymi danymi** (bez zmiany zapisanych liczb, dat, partii i ruchów):
-- Baza otwierana bez numeru wersji, więc działa także po wersji 1.5 od Codexa (baza w wersji 2).
+- Baza otwierana bez numeru wersji, więc działa także po wersji 1.5 od Codexa (baza w wersji 2). Gdy brakuje magazynu (np. `eggs` w bazie sprzed 1.10), numer bazy rośnie o 1 i powstaje tylko brakujący, pusty magazyn.
 - Po wczytaniu bazy i po imporcie kopii dane są ujednolicane w pamięci (`src/migrate.js`):
   - składnik bez `kind`: `oil: true` albo płynny składnik o nazwie zaczynającej się od „Olej” = dodatek, pozostałe = liczone w proporcjach;
   - zmiana stada `loss` / `add` bez uwagi dostaje uwagę z dawnego powodu (np. „padła”, „dokupione”);
   - dawne zmiany typu `status` są pomijane; dawne korekty liczby zostają w historii jako „Korekta: X szt.” (tylko do odczytu);
   - rocznik `initial` liczy się jak zakup bez wieku („co najmniej”); dawne pola statusów są ignorowane, a usuwane przy edycji rocznika.
   - stary rocznik z jedną kategorią dostaje całą liczbę w kurach albo w kogutach; jego zmiany dostają tę samą płeć.
-- Kopie w wersjach 1–5 wczytują się. Od wersji aplikacji 1.6.0 kopia ma wersję 5 (kury i koguty w jednym roczniku, klucie). Wersje 1.4 i 1.5 jej nie odczytają, więc powrót do nich nie jest możliwy.
+- Kopie w wersjach 1–6 wczytują się; kopia bez `eggs` dostaje pustą listę. Od wersji aplikacji 1.10.0 kopia ma wersję 6 (jajka). Od wersji aplikacji 1.6.0 kopia ma wersję 5 (kury i koguty w jednym roczniku, klucie). Wersje 1.4 i 1.5 jej nie odczytają, więc powrót do nich nie jest możliwy.
 
 ---
 
@@ -192,6 +201,7 @@ Masy w gramach, kwoty w groszach; kilogramy i złote tylko na ekranie.
 11. **Ile dokupić** na N dni (60 i 90) = średnie zużycie × r × N − (stan + r × mieszanka, która została). Wynik ≤ 0: „Wystarczy na dłużej niż 2 (3) miesiące”. Zaokrąglenie w górę do pełnych kg, dla litrów do 0,1 l.
 12. Domyślna masa mieszania = masa bez dodatków ostatniej partii (najpóźniejsza data mieszania); bez partii 100 kg.
 13. **Zużycie mieszanki** między dwiema chwilami = g na ptaka × suma (liczba ptaków w dniu × część dnia). g na ptaka = zjedzona masa 3 ostatnich zakończonych partii / ptakodni w ich okresach (wspólne dni liczone raz). Liczą się ptaki głównego stada oraz pisklęta od dnia przejścia na mieszankę do dnia przeniesienia. Dni przed pierwszym rocznikiem w stadzie liczą się z liczbą ptaków z dnia, w którym ten rocznik się zaczyna. Dziś = pół dnia. Zużycie dziś = g na ptaka × ptaki dziś; z niego liczy się „Na ile starcza 100 kg”, prognozy zapasu i „Ile dokupić”. Bez stada: kg dziennie × dni.
+14. **Jajka** w okresie (tylko dni z wpisem): średnio dziennie = suma jaj / liczba wpisanych dni. **Nieśność** = suma jaj / suma kur w kurniku w te dni (bez kogutów i piskląt). **Mieszanka na 1 jajo** = suma kosztu mieszanki w te dni / suma jaj; koszt dnia = g na ptaka (wzór 13) × kury i koguty w kurniku × koszt kg partii, którą wtedy karmiono (najnowsza z początkiem nie później; przed pierwszą partią aktualna receptura). Brak ceny któregokolwiek dnia = brak wyniku. Bez stada koszt dnia = zużycie dziennie.
 
 ---
 

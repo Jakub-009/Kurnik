@@ -4,6 +4,8 @@ import {t} from '../ui/texts.js';
 // Ujednolica dane z wersji 1.0–1.5 w pamięci. Nie zmienia liczb, dat, partii ani ruchów magazynowych.
 // Wywoływane po wczytaniu bazy i po imporcie kopii. Można wywołać wielokrotnie.
 export function normalizeData(data) {
+  // Jajka są od wersji 1.10; starsze bazy i kopie ich nie mają.
+  if (!Array.isArray(data.eggs)) data.eggs = [];
   for (const ingredient of data.ingredients) {
     if (ingredient.kind === undefined) ingredient.kind = isAdditive(ingredient) ? 'additive' : 'base';
     // Pochodzenie: przy pierwszym uruchomieniu bierzemy je z ostatniego dodania (Zakup / Własny).

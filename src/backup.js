@@ -5,8 +5,8 @@ import {validDate} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
 const format = 'kurnik-backup';
-// Wersja 5: rocznik z kurami i kogutami oraz klucie. Kopie 1–4 (do wersji 1.5) są wczytywane i ujednolicane.
-const version = 5;
+// Wersja 6: jajka. Wersja 5: rocznik z kurami i kogutami oraz klucie. Starsze kopie są wczytywane i ujednolicane.
+const version = 6;
 const text = (value, max = 1000) => typeof value === 'string' && value.length <= max;
 const name = value => text(value,80) && value.trim().length > 0;
 const int = (value,min = 0,max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= min && value <= max;
@@ -40,9 +40,11 @@ export function decodeBackup(raw) {
 }
 
 function decodeData(source) {
-  if (source?.format !== format || ![1,2,3,4,5].includes(source.version) || !source.data || !date(source.exportedAt)) {
+  if (source?.format !== format || ![1,2,3,4,5,6].includes(source.version) || !source.data || !date(source.exportedAt)) {
     throw new Error(t.badBackup);
   }
+  // Kopie sprzed wersji 6 nie mają jajek.
+  if (!own(source.data,'eggs')) source.data.eggs = [];
   const data = Object.fromEntries(stores.map(key => [key,source.data[key]]));
   for (const key of stores) {
     requireThat(own(source.data,key) && Array.isArray(data[key]) && data[key].every(row =>
@@ -145,6 +147,8 @@ function decodeData(source) {
     if (kind === 'add' || kind === 'loss') requireThat(int(change.count,1,1000000));
     else requireThat(kind === 'correction' && int(change.count,0,1000000));
   }
+  requireThat(data.eggs.every(row => date(row.date) && int(row.count,0,100000)) &&
+    uniqueKeys(live(data.eggs),'date'));
   normalizeData(data);
   requireThat(live(data.cohorts).every(cohort => validCohortHistory(cohort,data.cohortChanges)));
   const settings = data.settings[0];

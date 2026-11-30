@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageFlock, batchBaseMass, cohortCounts, feedModel, hatchRate, incubation, batchResult, cohortAge, cohortCount, dailyAverage, dailyHistory, flockCount, ingredientMass,
-  isAdditive, lastBatchMass, mixtureCost, purchaseNeed, recipeComposition, remainingMix, roundPurchase, savings, scaleBatch,
+  eggMonths, eggStats, isAdditive, lastBatchMass, mixtureCost, purchaseNeed, recipeComposition, remainingMix, roundPurchase, savings, scaleBatch,
   scaleRecipe, stock, supplyForecast, validCohortHistory} from '../src/calc/index.js';
 import {decodeBackup, encodeBackup} from '../src/backup.js';
 import {record} from '../src/db.js';
 import {normalizeData} from '../src/migrate.js';
-import {derive, putBatch, removeBatch} from '../src/model.js';
-import {batchView, cohortView, feed, flockView, ingredientView, movementDetail, recipeView, start, warehouse} from '../src/views.js';
-import {mixForm, movementForm} from '../src/forms.js';
+import {derive, eggPeriod, putBatch, removeBatch} from '../src/model.js';
+import {batchView, cohortView, eggsView, feed, flockView, ingredientView, movementDetail, recipeView, start, warehouse} from '../src/views.js';
+import {eggForm, mixForm, movementForm} from '../src/forms.js';
 import * as fmt from '../ui/format.js';
 
 const today = '2026-11-22';
@@ -20,7 +20,7 @@ const fixture = (oilKind = 'additive') => {
     price:null, kind:i === 6 ? oilKind : 'base', origin:'bought', ownPrice:null}));
   const recipe = record({name:'Podstawowa', items:ingredients.map((row, i) => ({ingredientId:row.id, amount:amounts[i]})),
     current:true, notes:''});
-  const data = {ingredients, recipes:[recipe], batches:[], ingredientEvents:[], cohorts:[], cohortChanges:[],
+  const data = {ingredients, recipes:[recipe], batches:[], ingredientEvents:[], cohorts:[], cohortChanges:[], eggs:[],
     settings:[record({threshold:30, defaultDaily:3700, readyPrice:null, lastExport:today, revision:0})]};
   return {data, ingredients, recipe, composition:recipeComposition(recipe, ingredients)};
 };
@@ -281,7 +281,7 @@ test('kopia: zapis i odczyt bez zmian, uszkodzona kopia daje jeden prosty komuni
   data.cohortChanges.push(record({cohortId:cohort.id, type:'loss', sex:'hens', date:today, count:1, notes:'padła'}));
   const restored = decodeBackup(encodeBackup(data, today));
   assert.deepEqual(restored, {...data, settings:[{...data.settings[0], lastExport:today}]});
-  assert.equal(JSON.parse(encodeBackup(data, today)).version, 5);
+  assert.equal(JSON.parse(encodeBackup(data, today)).version, 6);
   data.batches[0].mass += 1;
   assert.throws(() => decodeBackup(encodeBackup(data, today)), /To nie jest plik kopii Kurnika albo jest uszkodzony\./);
   assert.throws(() => decodeBackup('{nie json'), /To nie jest plik kopii Kurnika/);
@@ -507,7 +507,7 @@ test('klucie → pisklęta → mieszanka od wybranego dnia → przeniesienie do 
   assert.match(body, /W roczniku[\s\S]*10<span class="unit">szt\.[\s\S]*<b>6<\/b> kur[\s\S]*<b>4<\/b> koguty[\s\S]*w kurniku od 20\.08 · 12 z 20 jaj/);
   const restored = decodeBackup(encodeBackup(data, today));
   assert.deepEqual(restored.cohorts, data.cohorts);
-  assert.equal(JSON.parse(encodeBackup(data, today)).version, 5);
+  assert.equal(JSON.parse(encodeBackup(data, today)).version, 6);
   void recipe;
 });
 
@@ -578,4 +578,61 @@ test('lista partii: daty w tytule, status jako znacznik, receptura zawsze na poc
   assert.match(body, /01\.10 – 20\.10<\/b>[\s\S]*Podstawowa · 20 dni/);
   assert.match(body, /wystarczy do <b>/);
   assert.match(body, /zmieszana 12\.11 · dodano 1 l oleju/);
+});
+
+test('jajka: liczone tylko wpisane dni, nieśność na kury bez kogutów, mieszanka na jajo z ceny partii', () => {
+  const {data, ingredients, composition} = fixture();
+  data.cohorts.push(record({name:'2025', hens:20, roosters:5, dateKind:'purchase', date:'2025-04-01', weeks:20, mark:'', notes:'', rearing:null}));
+  data.cohortChanges.push(record({cohortId:data.cohorts[0].id, type:'loss', sex:'hens', date:'2026-11-21', count:4, notes:'', order:1}));
+  // Każdy składnik po 1 zł/kg, olej też – 100 kg mieszanki bez oleju kosztuje 100 zł plus olej.
+  const batch = {recipeId:data.recipes[0].id, recipeName:'Podstawowa', date:'2026-11-01', start:'2026-11-01', end:null, remaining:null,
+    items:scaleBatch(composition, 100000).map(item => ({...item, price:{cents:100, grams:1000}})), massBasis:'base', mass:100000};
+  putBatch(data, null, batch);
+  data.eggs.push(record({date:'2026-11-19', count:12}), record({date:'2026-11-20', count:10}), record({date:'2026-11-22', count:8}),
+    record({date:'2026-10-15', count:15}), {...record({date:'2026-11-18', count:99}), deleted:true});
+  const derived = derive(data, today);
+  const stats = eggPeriod(data, derived, '2026-11-01', '2026-11-30');
+  assert.equal(stats.days, 3);
+  assert.equal(stats.eggs, 30);
+  near(stats.perDay, 10);
+  // 20 + 20 + 16 kuro-dni → 30 / 56
+  near(stats.rate, 30 / 56);
+  near(stats.hens, 56 / 3);
+  // Pasza dziennie = g na sztukę × kury i koguty; koszt kg z partii.
+  const perKg = mixtureCost(batch.items).perKg;
+  const feedCents = [25, 25, 21].reduce((sum, birds) => sum + derived.model.perBird * birds / 1000 * perKg, 0);
+  near(stats.perEgg, feedCents / 30, 1e-6);
+  // Październik: przed pierwszą partią – cena z aktualnej receptury (bez cen) → brak kosztu.
+  const october = eggPeriod(data, derived, '2026-10-01', '2026-10-31');
+  assert.equal(october.perEgg, null);
+  assert.deepEqual(eggMonths(data.eggs).map(row => row.month), ['2026-11', '2026-10']);
+  assert.equal(eggMonths(data.eggs)[0].to, '2026-11-30');
+  // Pusty okres nie dzieli przez zero.
+  assert.deepEqual(eggStats([], '2026-01-01', '2026-01-31', () => 20, () => 100),
+    {days:0, eggs:0, perDay:null, hens:null, rate:null, perEgg:null});
+  // Ekrany: kafelek na Starcie, ekran Jajka z miesiącami, formularz z dzisiejszym wpisem.
+  const ctx = {...ctxOf(data), commit:() => true};
+  assert.match(start(ctx).body, /Jajka/);
+  const body = eggsView(ctx, 'start').body;
+  assert.match(body, /Nieśność/);
+  assert.match(body, /Listopad 2026/);
+  assert.match(body, /Mieszanka na 1 jajo/);
+  const form = eggForm(ctx, 'new', 'start');
+  assert.match(form.body, /value="8"/);
+  assert.match(form.body, /Usuń/);
+});
+
+test('jajka: kopia z jajkami i stara kopia bez jajek', () => {
+  const {data} = fixture();
+  data.eggs.push(record({date:'2026-11-20', count:11}));
+  const restored = decodeBackup(encodeBackup(data, today));
+  assert.equal(restored.eggs.length, 1);
+  assert.equal(restored.eggs[0].count, 11);
+  const old = JSON.parse(encodeBackup(data, today));
+  old.version = 5;
+  delete old.data.eggs;
+  assert.deepEqual(decodeBackup(JSON.stringify(old)).eggs, []);
+  const twice = JSON.parse(encodeBackup(data, today));
+  twice.data.eggs.push(record({date:'2026-11-20', count:3}));
+  assert.throws(() => decodeBackup(JSON.stringify(twice)), /kopii/);
 });
