@@ -664,3 +664,19 @@ test('nioski: młode kury liczą się od progu wieku z Ustawień, dorosłe bez w
   // Kopia z progiem.
   assert.equal(decodeBackup(encodeBackup(data, today)).settings[0].layingWeeks, 22);
 });
+
+test('jajka: partia zmieszana przed wpisaniem cen bierze ostatnie ceny składników', () => {
+  const {data, composition} = fixture();
+  data.cohorts.push(record({name:'2025', hens:20, roosters:2, dateKind:'purchase', date:'2025-04-01', weeks:20, mark:'', notes:'', rearing:null}));
+  const batch = {recipeId:data.recipes[0].id, recipeName:'Podstawowa', date:'2026-11-01', start:'2026-11-01', end:null, remaining:null,
+    items:scaleBatch(composition, 100000), massBasis:'base', mass:100000};
+  putBatch(data, null, batch);
+  data.eggs.push(record({date:'2026-11-20', count:11}));
+  assert.equal(eggPeriod(data, derive(data, today), '2026-11-01', '2026-11-30').perEgg, null);
+  // Ceny wpisane później (zakupy) – partia nadal ich nie ma, ale koszt jajka już się liczy.
+  for (const ingredient of data.ingredients) ingredient.price = {cents:150, grams:1000};
+  const derived = derive(data, today);
+  const stats = eggPeriod(data, derived, '2026-11-01', '2026-11-30');
+  const perKg = mixtureCost(batch.items.map(item => ({...item, price:{cents:150, grams:1000}}))).perKg;
+  near(stats.perEgg, derived.model.perBird * 22 / 1000 * perKg / 11, 1e-6);
+});
