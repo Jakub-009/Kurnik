@@ -111,11 +111,18 @@ function pricedItems(batch, data) {
 
 // Statystyki jaj w okresie. Nieśność liczona na nioski (kury od progu wieku z Ustawień). Pasza na dzień = zużycie na sztukę × kury i koguty w kurniku (bez piskląt),
 // cena kg = partia, którą wtedy karmiono (najnowsza z początkiem nie później), a przed pierwszą partią – aktualna receptura.
+// Partia zmieszana, zanim wpisano ceny, nie ma ich zapisanych – brakujące pozycje dostają ostatnią cenę składnika.
+// Gdy i tak brakuje ceny (np. składnik usunięty), liczy się koszt aktualnej receptury.
 export function eggPeriod(data, derived, from, to) {
   const {model, composition} = derived;
   const fallback = composition ? mixtureCost([...composition.items, ...composition.additives]) : {kind:'none'};
+  const latestPrice = item => item.price ? item : {...item, price:costPrice(data.ingredients.find(row => row.id === item.ingredientId))};
+  const batchCost = batch => {
+    const cost = mixtureCost(pricedItems(batch, data).map(latestPrice));
+    return cost.kind === 'full' ? cost : fallback;
+  };
   const priced = derived.batches.slice().sort((a, b) => b.start.localeCompare(a.start) || b.createdAt.localeCompare(a.createdAt))
-    .map(batch => ({start:batch.start, cost:mixtureCost(pricedItems(batch, data))}));
+    .map(batch => ({start:batch.start, cost:batchCost(batch)}));
   const counts = date => flockCount(data.cohorts, data.cohortChanges, date);
   const feedCostOn = date => {
     const cost = priced.find(row => row.start <= date)?.cost ?? fallback;
