@@ -174,6 +174,8 @@ Karta „Pasza w użyciu” na ekranie Pasza mówi wprost: „Zostało ok. 19,4 
 - **Zapis** zamyka formularz i pokazuje snackbar „Zapisano · Cofnij” na 5 s.
 - **Edycja:** dotknięcie pozycji otwiera ten sam formularz z danymi. **Usuwanie:** „Usuń” w formularzu edycji, potem snackbar z „Cofnij”.
 - **Przycisk wstecz Androida** zamyka formularz; przy niezapisanych zmianach pyta „Odrzucić zmiany?”.
+- **Historia (od 1.11):** zakładki dolnego paska nie zbierają kroków. „Wstecz” z podstrony cofa o poziom, z Mieszanki, Magazynu i Kur wraca na Start, ze Startu zamyka aplikację. Otwarcie od razu na podstronie kładzie pod nią Start.
+- **Wibracja (od 1.11, tylko Android):** krótka po zapisie, usunięciu i „Cofnij”; podwójna przy błędzie. Bez wibracji przy nawigacji i zwykłych dotknięciach.
 - **Liczby:** pole z klawiaturą numeryczną telefonu; przecinek i kropka działają tak samo.
 - **Korekta stanu:** „Powinno być”, pole „Ile jest naprawdę”, podgląd różnicy, „Zapisz”.
 - **Mieszanie:** odhaczanie jest tylko pomocą. „Zapisz partię” działa bez odhaczenia wszystkiego; wtedy jedno pytanie „Nie wszystko jest odhaczone. Zapisać partię?”.

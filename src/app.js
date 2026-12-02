@@ -4,10 +4,10 @@ import {loadData, openDatabase, refreshPrices, saveData, stores} from './db.js';
 import {derive, setCurrent} from './model.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
-import {FieldError, html, showFormError} from '../ui/components.js';
+import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.10.2';
+const version = '1.11.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -99,9 +99,39 @@ async function discard() {
   return !dirty || await confirm(t.discardTitle, t.discardText, t.discardYes, t.discardNo);
 }
 
+// Historia jak w aplikacjach na Androida: zakładki z dolnego paska nie zbierają kroków.
+// Start ma zawsze indeks 0, zakładka indeks 1, a głębiej są tylko podstrony otwarte z tej zakładki.
+// „Wstecz” z zakładki wraca na Start, a ze Startu zamyka aplikację.
+const tabs = new Set(Object.keys(t.tabs));
+
+function rewind(steps) {
+  if (steps <= 0) return Promise.resolve();
+  return new Promise(resolve => {
+    const fallback = setTimeout(() => { restoreDone = undefined; resolve(); }, 1000);
+    restoreDone = () => { clearTimeout(fallback); resolve(); };
+    history.go(-steps);
+  });
+}
+
+async function switchTab(target) {
+  dirty = false;
+  await rewind(target === 'start' ? historyIndex : historyIndex - 1);
+  if (target === 'start' || historyIndex === 0) {
+    historyIndex = 0;
+    history.replaceState({kurnik:0,route:'start'},'','#start');
+  }
+  if (target !== 'start') {
+    historyIndex = 1;
+    history[history.state?.kurnik === 1 ? 'replaceState' : 'pushState']({kurnik:1,route:target,origin:'start'},'','#' + target);
+  }
+  route = target;
+  render();
+}
+
 async function go(target) {
   if (target === route || (screen?.form && !await discard())) return;
-  enter(target);
+  if (tabs.has(target)) await switchTab(target);
+  else enter(target);
 }
 
 function complete(target) {
@@ -150,6 +180,7 @@ async function commit(update,target,message = t.saved) {
   if (!saved) return false;
   const {before,after} = saved;
   complete(target);
+  haptic();
   notify(message,async () => {
     if (data !== after) return;
     if (screen.form && !await discard()) return;
@@ -159,6 +190,7 @@ async function commit(update,target,message = t.saved) {
       data = restored;
       dirty = false;
       render(false,false);
+      haptic();
       notify(t.undone);
     } catch (error) {
       if (error.conflict) {
@@ -225,6 +257,7 @@ function report(error) {
     const parent = document.getElementById(error.fieldName)?.closest('[hidden]');
     if (parent) parent.hidden = false;
   }
+  haptic('error');
   if (screen?.form) showFormError(error);
   else notify(error.message || t.somethingWrong);
 }
@@ -346,7 +379,12 @@ async function initialize() {
     data = await loadData(db);
     route = readRoute();
     historyIndex = history.state?.kurnik ?? 0;
-    if (history.state?.route !== route) history.replaceState({kurnik:historyIndex,route},'','#' + route);
+    if (!Number.isInteger(history.state?.kurnik) && route !== 'start') {
+      // Otwarcie od razu na podstronie: pod spodem kładziemy Start, żeby „wstecz” nie zamykało aplikacji.
+      history.replaceState({kurnik:0,route:'start'},'','#start');
+      historyIndex = 1;
+      history.pushState({kurnik:1,route,origin:'start'},'','#' + route);
+    } else if (history.state?.route !== route) history.replaceState({kurnik:historyIndex,route},'','#' + route);
     render(false);
   } catch {
     app.innerHTML = '<main class="page"><section class="error-panel"><h1>' + html(t.appName) + '</h1><p>' + html(t.openFailed) + '</p></section></main>';

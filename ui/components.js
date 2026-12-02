@@ -178,3 +178,11 @@ export function showFormError(error) {
     output.hidden = false;
   }
 }
+
+// Krótka wibracja: po zapisie, usunięciu i cofnięciu („ok”) albo przy błędzie („error”).
+// Działa na Androidzie; na iPhonie przeglądarka jej nie obsługuje i nic się nie dzieje.
+const vibrations = {ok:12, error:[20, 60, 20]};
+export function haptic(kind = 'ok') {
+  try { navigator.vibrate?.(vibrations[kind]); }
+  catch { /* brak wibracji to nie błąd */ }
+}
