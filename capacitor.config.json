@@ -10,9 +10,6 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_kurnik",
       "iconColor": "#2E6B36"
-    },
-    "Keyboard": {
-      "resizeOnFullScreen": true
     }
   }
 }

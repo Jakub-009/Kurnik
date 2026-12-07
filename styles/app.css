@@ -281,3 +281,8 @@ button, input, select, textarea { font-family: inherit; }
 .year-nav { justify-content: space-between; }
 .year-nav .button--chip { color: var(--ink); font-weight: 600; }
 .strip a.strip-link { color: inherit; }
+
+/* Formularze: przycisk zaraz pod treścią, nie przy dolnej krawędzi ekranu (tam w aplikacji zasłaniał go pasek gestów). */
+.page--form { min-height: 0; }
+.screen-form { min-height: 0; }
+.form-actions { margin-top: 8px; }
