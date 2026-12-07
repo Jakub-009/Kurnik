@@ -80,6 +80,8 @@ function decodeData(source) {
       batch.items.every(row => row && ingredientIds.has(row.ingredientId) && name(row.name) && units(row) &&
         int(row.grams,1) && price(row.price)) && uniqueKeys(batch.items,'ingredientId') &&
       (batch.massBasis === undefined || batch.massBasis === 'base') &&
+      // „Ile zostało?” poza zakresem partii (np. po zmianie partii) jest pomijany przy liczeniu, więc tu tylko kształt.
+      (batch.check == null || (date(batch.check.date) && int(batch.check.remaining,0))) &&
       batch.items.reduce((sum,row) => sum + (batch.massBasis === 'base' && (row.additive || row.oil) ? 0 : row.grams),0) === batch.mass);
     const oilItems = batch.items.filter(item => item.oil !== undefined);
     requireThat(oilItems.length < batch.items.length && oilItems.length <= 1 && oilItems.every(item =>

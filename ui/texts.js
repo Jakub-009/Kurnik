@@ -89,6 +89,7 @@ export const t = {
   // Pasza
   feed: 'Mieszanka',
   finishBatch: 'Zakończ partię',
+  checkBatch: 'Ile zostało?',
   changeFinish: 'Zmień zakończenie',
   howLong100: 'Na ile wystarczy 100 kg mieszanki',
   chartTitle: 'Zużycie dziennie w kolejnych partiach',
@@ -184,6 +185,11 @@ export const t = {
   preview: 'Wyniki partii',
   feedingDays: 'Dni karmienia',
   fillFinish: 'Uzupełnij datę i pozostałość.',
+  checkTitle: 'Ile zostało',
+  checkDate: 'Dzień sprawdzenia',
+  checkEstimate: mass => 'Według Kurnika: ' + mass,
+  checkHelp: 'Kurnik policzy dalej od tej ilości i poprawi, ile zjada jedna sztuka.',
+  checkedShort: (date, mass) => 'sprawdzone ' + date + ': ' + mass,
   reopen: 'Cofnij zakończenie',
 
   // Magazyn
@@ -412,7 +418,7 @@ export const t = {
   threshold: 'Ostrzegaj, gdy zapasu zostanie na mniej dni niż',
   defaultDaily: 'Ile zjadają dziennie, zanim zbierze się historia (kg)',
   defaultPerBird: 'Ile zjada jedna sztuka dziennie, zanim zbierze się historia (g)',
-  defaultDailyHelp: 'Gdy zakończysz pierwszą partię, Kurnik policzy to sam.',
+  defaultDailyHelp: 'Gdy zakończysz partię albo wpiszesz „Ile zostało?”, Kurnik policzy to sam.',
   readyPrice: 'Cena gotowej paszy (zł za kg, opcjonalnie)',
   layingWeeks: 'Kury liczą się jako nioski od (tyg.)',
   layingWeeksHelp: 'Do nieśności. Gdy młode zaczną się nieść, wpisz ich wiek.',

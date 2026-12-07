@@ -1,5 +1,5 @@
 import {live, record} from './db.js';
-import {addDays, averageFlock, batchBaseMass, batchResult, baseShare, cohortStage, dayNumber, defaultLayingWeeks, eggStats, exhaustPoint, feedModel, flockCount, layingHens,
+import {addDays, averageFlock, batchBaseMass, batchCheck, batchResult, baseShare, checkPoint, cohortStage, dayNumber, defaultLayingWeeks, eggStats, exhaustPoint, feedModel, flockCount, layingHens,
   costPrice, isOwn, mixtureCost, nowPoint, recipeComposition, stock, supplyForecast} from './calc/index.js';
 
 export const latestFirst = (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
@@ -71,6 +71,16 @@ export function derive(data, today) {
   // Zużycie przypisywane od najstarszej niezakończonej partii. Masy bez dodatków.
   const openStatus = open.map(batch => {
     const mass = batchBaseMass(batch);
+    const check = batchCheck(batch, today);
+    if (check) {
+      // Wpisany stan jest pewniejszy od wyliczenia: od niego liczymy dalej.
+      const point = checkPoint(check);
+      const left = Math.min(mass, Math.max(0, check.remaining * baseShare(batch)));
+      const used = Math.min(mass, mass - left + model.use(point, now));
+      const endsAt = exhaustPoint(model, point, left);
+      usedUntil = Math.max(usedUntil, endsAt);
+      return {batch, elapsed:Math.max(0, now - dayNumber(batch.start)), used, remaining:mass - used, endsAt, check};
+    }
     const available = Math.max(usedUntil, dayNumber(batch.start));
     const used = Math.min(mass, model.use(available, now));
     const endsAt = exhaustPoint(model, available, mass);

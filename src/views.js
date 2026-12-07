@@ -238,7 +238,8 @@ function activeHero(ctx) {
     openStatus.length > 1 ? t.openBatches(openStatus.length - 1) : ''].filter(Boolean).join(' · ');
   return hero({label:t.inUse + ' · ' + batch.recipeName, value:figure(fmt.mass(remaining)) + '<span class="of">' + html(t.of(fmt.mass(base))) + '</span>',
     sides, bar:[remaining, base], caption, low:gone, route:'batch/' + batch.id,
-    after:`<div class="hero-buttons">${mixButton}${link(t.finishBatch, 'finish/' + batch.id, 'tonal')}</div>`});
+    after:`<div class="hero-buttons">${mixButton}${link(t.finishBatch, 'finish/' + batch.id, 'tonal')}</div>
+      <div class="hero-buttons">${link(t.checkBatch, 'check/' + batch.id, 'text', 'edit')}</div>`});
 }
 
 function usageChart(ctx) {
@@ -369,7 +370,10 @@ export function batchView(ctx, id, fromEventId) {
     bar = [left, base];
   }
   const leftover = result.finished && result.remaining > 0 ? t.leftoverShort(fmt.mass(result.remaining)) : '';
-  const caption = [t.mixedShort(fmt.listDate(batch.date, today)), result.finished ? '' : additivesText(batch), leftover].filter(Boolean).join(' · ');
+  const check = !result.finished && batch.check && batch.check.date <= today
+    ? t.checkedShort(fmt.listDate(batch.check.date, today), fmt.mass(batch.check.remaining)) : '';
+  const caption = [t.mixedShort(fmt.listDate(batch.date, today)), result.finished ? '' : additivesText(batch), leftover, check]
+    .filter(Boolean).join(' · ');
   const tiles = result.daily != null ? tile({label:t.dailyTile, value:figure(fmt.number(result.daily / 1000, 1), 'kg'),
     caption:result.birds > 0 ? t.perBirdShort(fmt.number(result.daily / result.birds, 0)) : ''}) : '';
   const items = batch.items.map(item => {
@@ -383,7 +387,8 @@ export function batchView(ctx, id, fromEventId) {
     ${tiles ? '<div class="tiles">' + tiles + '</div>' : ''}
     ${costTiles(result.cost, ctx.derived.settings, {batch:true, consumed:result.consumed, free:result.freeItems})}
     ${listCard(t.batchContent, items)}
-    <div class="actions">${link(result.finished ? t.changeFinish : t.finishBatch, 'finish/' + id + '/batch', 'tonal')}</div>
+    <div class="actions">${!result.finished && !planned ? link(t.checkBatch, 'check/' + id + '/batch', 'tonal') : ''}
+      ${link(result.finished ? t.changeFinish : t.finishBatch, 'finish/' + id + '/batch', 'tonal')}</div>
     </div>`};
 }
 

@@ -346,18 +346,42 @@ function union(intervals) {
   return merged;
 }
 
-// Zużycie: gramy na ptaka z 3 ostatnich zakończonych partii, a bez stada — kg dziennie jak dawniej.
+// „Ile zostało?” w otwartej partii: {date, remaining} – gramy w tych samych jednostkach co `remaining` przy zakończeniu.
+// Pomiar liczy się na środek dnia (jak „teraz”). Do nauki zużycia potrzeba co najmniej 3 dni od początku partii.
+export const checkPoint = check => dayNumber(check.date) + .5;
+const MIN_CHECK_DAYS = 3;
+
+export function batchCheck(batch, today) {
+  const check = batch.check;
+  if (!check || check.date > today || check.date < batch.start) return null;
+  if (batch.end && batch.end <= addDays(today, 1)) return null;
+  return check;
+}
+
+// Okresy ze zmierzonym zużyciem: zakończone partie i otwarte partie z „Ile zostało?”. Najwyżej 3 najnowsze.
+export function measuredPeriods(batches, today) {
+  const finished = finishedBatches(batches, addDays(today, 1))
+    .map(row => ({from:dayNumber(row.start), to:dayNumber(row.end), consumed:batchResult(row).consumed}));
+  const checked = batches.filter(row => !row.deleted).map(row => ({row, check:batchCheck(row, today)}))
+    .filter(({row, check}) => check && checkPoint(check) - dayNumber(row.start) >= MIN_CHECK_DAYS)
+    .map(({row, check}) => ({from:dayNumber(row.start), to:checkPoint(check),
+      consumed:Math.max(0, (row.mass - check.remaining) * baseShare(row))}));
+  return [...finished, ...checked].sort((a, b) => b.to - a.to).slice(0, 3);
+}
+
+// Zużycie: gramy na ptaka z 3 ostatnich pomiarów (zakończone partie i „Ile zostało?”), a bez stada — kg dziennie jak dawniej.
 // use(from, to) zwraca gramy mieszanki (bez dodatków) zjedzone w tym czasie.
 export function feedModel({batches, cohorts, changes, settings, today}) {
   const birds = birdCounter(cohorts, changes);
-  const recent = finishedBatches(batches, addDays(today, 1)).slice(0, 3);
+  const recent = measuredPeriods(batches, today);
+  const consumed = recent.reduce((sum, row) => sum + row.consumed, 0);
+  const periods = union(recent.map(row => [row.from, row.to]));
   if (!birds) {
-    const daily = dailyAverage(batches, settings.defaultDaily, addDays(today, 1));
-    return {perBird:null, birds:null, daily, fromHistory:recent.length > 0, use:(from, to) => Math.max(0, to - from) * daily};
+    const length = periods.reduce((sum, [from, to]) => sum + to - from, 0);
+    const daily = length > 0 ? consumed / length : settings.defaultDaily;
+    return {perBird:null, birds:null, daily, fromHistory:length > 0, use:(from, to) => Math.max(0, to - from) * daily};
   }
-  const consumed = recent.reduce((sum, row) => sum + batchResult(row).consumed, 0);
-  const days = union(recent.map(row => [dayNumber(row.start), dayNumber(row.end)]))
-    .reduce((sum, [from, to]) => sum + birdDays(birds, from, to), 0);
+  const days = periods.reduce((sum, [from, to]) => sum + birdDays(birds, from, to), 0);
   const fromHistory = days > 0;
   const perBird = fromHistory ? consumed / days : settings.defaultPerBird ?? defaultPerBird;
   const count = birds(today);

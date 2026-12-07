@@ -1,4 +1,4 @@
-import {addDays, batchResult, cohortCounts, cohortEvents, cohortStage, defaultLayingWeeks, defaultPerBird, flockEventKind, ingredientMass, isAdditive, lastBatchMass, recipeBaseItems,
+import {addDays, baseShare as batchBaseMassShare, batchResult, cohortCounts, cohortEvents, cohortStage, defaultLayingWeeks, defaultPerBird, flockEventKind, ingredientMass, isAdditive, lastBatchMass, recipeBaseItems,
   recipeComposition, scaleBatch, stock, validCohortHistory} from './calc/index.js';
 import {live, record} from './db.js';
 import {find, isFinished, put, putBatch, remove, removeBatch, removeRecipe, showAmount} from './model.js';
@@ -690,6 +690,31 @@ export function mixForm(ctx, name, id, origin) {
         if (!dates.hidden) document.getElementById('mixed').focus();
       }
       if (action === 'delete') return ctx.commit(data => removeBatch(data, id), 'feed', t.deleted);
+    }};
+}
+
+// „Ile zostało?”: wpisany stan otwartej partii. Prognoza liczy od niego dalej, a zużycie na sztukę uczy się z tego pomiaru.
+export function checkForm(ctx, id, origin) {
+  const batch = get(ctx, 'batches', id);
+  const parent = origin === 'batch' ? 'batch/' + id : 'feed';
+  if (!batch || isFinished(batch, ctx.today) || batch.start > ctx.today) return missing(parent);
+  const open = ctx.derived.openStatus.find(row => row.batch.id === id);
+  // Wyliczenie w masie partii (z dodatkami), tak jak użytkownik waży.
+  const estimate = open ? Math.max(0, open.remaining) / (batchBaseMassShare(batch)) : null;
+  const old = batch.check ?? null;
+  return {title:t.checkTitle, subtitle:batch.recipeName, parent, form:true,
+    body:form(`${numberField('left', t.leftoverField, old ? asInput(old.remaining / 1000) : '', 'kg')}
+      ${estimate != null ? '<p class="muted">' + html(t.checkEstimate(fmt.mass(estimate))) + '</p>' : ''}
+      ${dateField('date', t.checkDate, old?.date ?? ctx.today, batch.start, ctx.today)}
+      <p class="muted">${t.checkHelp}</p>`, t.save, Boolean(old)),
+    mount() { setTimeout(() => document.getElementById('left')?.focus(), 0); },
+    submit() {
+      const remaining = Math.round(readNumber(value('left'), 'left', {min:0, max:batch.mass / 1000}) * 1000);
+      const date = readDate(value('date'), 'date', batch.start, ctx.today);
+      return ctx.commit(data => put(data, 'batches', batch, {check:{date, remaining}}), parent);
+    },
+    action(action) {
+      if (action === 'delete') return ctx.commit(data => put(data, 'batches', batch, {check:null}), parent, t.deleted);
     }};
 }
 

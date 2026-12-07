@@ -8,7 +8,7 @@ import {record} from '../src/db.js';
 import {normalizeData} from '../src/migrate.js';
 import {derive, eggPeriod, putBatch, removeBatch} from '../src/model.js';
 import {batchView, cohortView, eggsView, feed, flockView, ingredientView, movementDetail, recipeView, start, warehouse} from '../src/views.js';
-import {eggForm, mixForm, movementForm} from '../src/forms.js';
+import {checkForm, eggForm, mixForm, movementForm} from '../src/forms.js';
 import * as fmt from '../ui/format.js';
 
 const today = '2026-11-22';
@@ -679,4 +679,47 @@ test('jajka: partia zmieszana przed wpisaniem cen bierze ostatnie ceny składnik
   const stats = eggPeriod(data, derived, '2026-11-01', '2026-11-30');
   const perKg = mixtureCost(batch.items.map(item => ({...item, price:{cents:150, grams:1000}}))).perKg;
   near(stats.perEgg, derived.model.perBird * 22 / 1000 * perKg / 11, 1e-6);
+});
+
+test('ile zostało: stan partii liczy się od wpisu, a zużycie na sztukę uczy się z pomiaru', () => {
+  const {data, composition} = fixture();
+  data.cohorts.push(record({name:'Stado', hens:20, roosters:5, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null}));
+  data.settings[0].defaultPerBird = 120;
+  const batch = putBatch(data, null, {recipeId:data.recipes[0].id, recipeName:'Podstawowa', date:'2026-11-10', start:'2026-11-10',
+    end:null, remaining:null, items:scaleBatch(composition, 100000).map(({additive, oil, ...item}) => ({...item, price:null, ...(additive ? {additive} : {}), ...(oil ? {oil} : {})})), massBasis:'base', mass:100000});
+  const day = '2026-11-20';
+  // Bez pomiaru: 120 g × 25 × 10,5 dnia = 31,5 kg zjedzone.
+  let derived = derive(data, day);
+  near(derived.model.perBird, 120);
+  near(derived.openStatus[0].remaining, 100000 - 120 * 25 * 10.5, 1);
+  // Pomiar 18.11: zostało 80 kg → zjedzone 20 kg w 8,5 dnia × 25 sztuk.
+  batch.check = {date:'2026-11-18', remaining:80000};
+  derived = derive(data, day);
+  const perBird = 20000 / (8.5 * 25);
+  near(derived.model.perBird, perBird, 1e-6);
+  near(derived.openStatus[0].remaining, 80000 - perBird * 25 * 2, 1);
+  assert.ok(derived.openStatus[0].remaining > 60000);
+  // Pomiar po 1 dniu nie uczy zużycia (za krótki), ale nadal ustawia stan.
+  batch.check = {date:'2026-11-11', remaining:98000};
+  derived = derive(data, day);
+  near(derived.model.perBird, 120);
+  near(derived.openStatus[0].remaining, 98000 - 120 * 25 * 9, 1);
+  // Pomiar z przyszłości albo sprzed początku partii jest pomijany.
+  batch.check = {date:'2026-11-25', remaining:10000};
+  near(derive(data, day).openStatus[0].remaining, 100000 - 120 * 25 * 10.5, 1);
+  // Po zakończeniu partii liczy się zakończenie, nie pomiar.
+  batch.check = {date:'2026-11-18', remaining:80000};
+  Object.assign(batch, {end:'2026-11-30', remaining:0});
+  near(derive(data, '2026-12-01').model.perBird, 100000 / (20 * 25), 1e-6);
+  // Kopia zachowuje pomiar.
+  assert.deepEqual(decodeBackup(encodeBackup(data, today)).batches[0].check, {date:'2026-11-18', remaining:80000});
+  // Ekran partii i formularz.
+  Object.assign(batch, {end:null, remaining:null});
+  const ctx = {...ctxOf(data, day), commit:() => true};
+  assert.match(batchView(ctx, batch.id).body, /sprawdzone/);
+  assert.match(batchView(ctx, batch.id).body, /Ile zostało\?/);
+  assert.match(feed(ctx).body, /check\//);
+  const form = checkForm(ctx, batch.id, 'batch');
+  assert.match(form.body, /Według Kurnika/);
+  assert.match(form.body, /value="80"/);
 });
