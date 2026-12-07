@@ -1,0 +1,100 @@
+# Buduje podpisaną aplikację Androida (APK) i publikuje ją jako wydanie do pobrania.
+# Uruchomienie: zakładka Actions → „Android APK” → Run workflow.
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobranie kodu
+        uses: actions/checkout@v5
+
+      - name: Sprawdzenie sekretów
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KEYSTORE_BASE64" ] && missing="$missing KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASSWORD" ] && missing="$missing KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && missing="$missing KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && missing="$missing KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Brakuje sekretów w Settings → Secrets and variables → Actions:$missing"
+            exit 1
+          fi
+
+      - name: Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK (licencje)
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Testy obliczeń
+        run: npm test
+
+      - name: Przygotowanie projektu Androida
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: npm run android:prepare
+
+      - name: Klucz podpisu
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kurnik-release.keystore"
+
+      - name: Budowanie APK
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/kurnik-release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Nazwa pliku
+        id: apk
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          NAME="Kurnik-$VERSION-$GITHUB_RUN_NUMBER.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Plik do pobrania (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.name }}
+
+      - name: Wydanie (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}-${{ github.run_number }}
+          name: Kurnik ${{ steps.apk.outputs.version }} (budowanie ${{ github.run_number }})
+          body: Plik APK do instalacji na telefonie. Pobierz „${{ steps.apk.outputs.name }}” poniżej.
+          files: ${{ steps.apk.outputs.name }}
