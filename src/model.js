@@ -1,5 +1,5 @@
 import {live, record} from './db.js';
-import {addDays, averageFlock, batchBaseMass, batchCheck, batchResult, baseShare, checkPoint, cohortStage, dayNumber, defaultLayingWeeks, eggStats, exhaustPoint, feedModel, flockCount, layingHens,
+import {addDays, averageFlock, batchBaseMass, batchCheck, batchResult, baseShare, checkPoint, cohortEvents, cohortStage, dayNumber, defaultLayingWeeks, eggMonths, eggStats, exhaustPoint, feedModel, flockCount, flockStart, layingHens,
   costPrice, isOwn, mixtureCost, nowPoint, recipeComposition, stock, supplyForecast} from './calc/index.js';
 
 export const latestFirst = (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
@@ -156,4 +156,54 @@ export function batchStats(batch, data, derived, today) {
   const items = pricedItems(batch, data);
   return {...result, finished, birds, cost:mixtureCost(items), freeItems:items.filter(item => item.free).map(item => item.name),
     remaining: finished ? batch.remaining * baseShare(batch) : open?.remaining};
+}
+
+// ───────────── Podsumowanie roku ─────────────
+// Mieszanki: partie zmieszane w danym roku (masa bez dodatków) i ich koszt z cen z dnia mieszania.
+// Zakupy: wpisy „Zakup” z ceną. Jajka: tylko wpisane dni (jak na ekranie Jajka). Kury: stan na koniec roku albo dziś.
+export function yearSummary(data, derived, year, today) {
+  const from = year + '-01-01';
+  const to = String(year) === today.slice(0, 4) ? today : year + '-12-31';
+  const inYear = date => date >= from && date <= to;
+  const months = new Map();
+  const month = key => {
+    if (!months.has(key)) months.set(key, {month:key, mixed:0, cents:0, priced:true, batches:0});
+    return months.get(key);
+  };
+  let mixed = 0, cents = 0, priced = 0, batches = 0;
+  const free = new Set();
+  for (const batch of derived.batches.filter(row => inYear(row.date))) {
+    const items = pricedItems(batch, data);
+    const cost = mixtureCost(items);
+    const base = batchBaseMass(batch);
+    const row = month(batch.date.slice(0, 7));
+    mixed += base; batches += 1; row.mixed += base; row.batches += 1;
+    if (cost.kind === 'full') {
+      cents += cost.cents; priced += 1; row.cents += cost.cents;
+      for (const item of items.filter(item => item.free)) free.add(item.name);
+    } else row.priced = false;
+  }
+  const purchases = live(data.ingredientEvents).filter(row => row.type === 'purchase' && row.price && inYear(row.date));
+  const bought = purchases.reduce((sum, row) => sum + row.price.cents * row.grams / row.price.grams, 0);
+  const eggs = eggPeriod(data, derived, from, to);
+  for (const {month: key} of eggMonths(live(data.eggs).filter(row => inYear(row.date)))) month(key);
+  const monthRows = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map(row => {
+    const [y, m] = row.month.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    return {...row, eggs:eggPeriod(data, derived, row.month + '-01', last < to ? last : to)};
+  });
+  let added = 0, lost = 0;
+  for (const cohort of live(data.cohorts)) {
+    const start = cohortStage(cohort) === 'flock' ? flockStart(cohort) : null;
+    if (start && inYear(start)) added += cohort.hens + cohort.roosters;
+    for (const change of cohortEvents(cohort, data.cohortChanges, to)) {
+      if (change.sex === 'young' || !inYear(change.date) || (start && change.date < start)) continue;
+      if (change.type === 'add') added += change.count;
+      if (change.type === 'loss') lost += change.count;
+    }
+  }
+  const years = [...new Set([...data.batches, ...data.eggs, ...data.ingredientEvents].filter(row => !row.deleted)
+    .map(row => Number(row.date.slice(0, 4))))].sort();
+  return {year:Number(year), to, mixed, batches, cents, priced, free:[...free], bought, purchases:purchases.length, eggs,
+    months:monthRows, flock:flockCount(data.cohorts, data.cohortChanges, to), added, lost, years};
 }

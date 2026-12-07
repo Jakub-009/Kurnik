@@ -1,7 +1,29 @@
 {
   "name": "kurnik",
-  "version": "1.6.4",
+  "version": "2.0.0",
   "private": true,
+  "description": "Kurnik – mieszanka, magazyn składników, kury i jajka (PWA + aplikacja Android)",
   "type": "module",
-  "scripts": {"test": "node --test"}
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/kurnik.test.js",
+    "build:web": "node scripts/build-web.mjs",
+    "android:prepare": "node scripts/build-web.mjs && npx cap add android && npx capacitor-assets generate --android && node scripts/patch-android.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.1.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/keyboard": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.1.0"
+  }
 }

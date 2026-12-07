@@ -8,6 +8,7 @@ import {button, changeRow, choice, chosen, dateField, empty, field, FieldError, 
 import * as fmt from '../ui/format.js';
 import {icon} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
+import {notifyConfig} from './reminders.js';
 
 const amountLimit = 10000000;
 const amountOptions = {min:.001, max:amountLimit};
@@ -835,7 +836,7 @@ export function rearingForm(ctx, id) {
       ${field('name', t.nameLabel, cohort?.name ?? t.defaultRearingName(method, year(ctx.today)), {length:80})}
       <div id="egg-fields" class="stack tight"${method === 'bought' ? ' hidden' : ''}>
         ${dateField('set-date', t.setDate, old?.setDate ?? ctx.today, '1900-01-01', ctx.today)}
-        ${birdsField('eggs', t.eggs, old?.eggs)}
+        ${birdsField('eggs', t.eggsSetCount, old?.eggs)}
         <div class="form-grid form-grid--aligned">${birdsField('infertile', t.infertile, old?.infertile)}${birdsField('dead', t.deadInShell, old?.dead)}</div>
         ${hatched ? `<div class="form-grid form-grid--aligned">${dateField('hatch-date', t.hatchedDate, cohort.date, old.setDate, ctx.today)}
           ${birdsField('hatched', t.hatchedCount, old.hatched)}</div>` : ''}</div>
@@ -982,12 +983,46 @@ export function changeForm(ctx, id, changeId) {
     }};
 }
 
+// Przełącznik (pole wyboru) z tytułem i krótkim opisem.
+const switchRow = (name, title, help, checked) =>
+  `<label class="switch-row" for="${name}"><span class="grow"><b>${html(title)}</b>${help ? '<small>' + html(help) + '</small>' : ''}</span>
+    <input type="checkbox" role="switch" id="${name}" name="${name}"${checked ? ' checked' : ''}></label>`;
+const hourOptions = Array.from({length:18}, (_, i) => [String(i + 5), t.hourOption(i + 5)]);
+const themeButtons = current => `<div class="theme-row" role="group" aria-label="${html(t.theme)}">${Object.entries(t.themes).map(([key, label]) =>
+  `<button type="button" class="chip" data-action="theme:${key}" aria-pressed="${key === current}">${html(label)}</button>`).join('')}</div>`;
+
 export function settingsForm(ctx, origin) {
   const settings = ctx.derived.settings;
   const parent = ['start', 'feed', 'stock', 'flock'].includes(origin) ? origin : 'start';
-  const canShare = Boolean(navigator.canShare && navigator.share);
+  const tools = ctx.native;
+  const app = Boolean(tools?.isNative());
+  const canShare = app || Boolean(navigator.canShare && navigator.share);
   const hasFlock = ctx.derived.cohorts.length > 0;
-  const fileInput = '<input id="backup-file" hidden type="file" accept=".json,application/json">';
+  const config = notifyConfig(settings);
+  const fileInput = '<input id="backup-file" hidden type="file" accept="application/json,.json">';
+  const auto = app ? tools.state().autoBackup : null;
+  const autoText = () => {
+    const state = tools.state().autoBackup;
+    return state?.last ? t.autoBackupOk(fmt.fullDate(state.last), tools.folder) : t.autoBackupNone(tools.folder);
+  };
+  const update = app ? tools.updateInfo() : null;
+  const notifications = app ? `<section class="card stack tight"><h2>${icon('bell')}${t.notifications}</h2>
+      <p class="muted" id="notify-denied" hidden>${t.notifyDenied}</p>
+      <div id="notify-allow" hidden>${button(t.notifyAllow, 'notify-allow', 'tonal')}</div>
+      ${switchRow('notify-on', t.notifyOn, t.notifyHelp, config.on)}
+      ${select('notify-hour', t.notifyHour, hourOptions, String(config.hour))}
+      ${switchRow('notify-mix', t.notifyMix, t.notifyMixHelp, config.mix)}
+      ${switchRow('notify-stock', t.notifyStock, t.notifyStockHelp, config.stock)}
+      ${switchRow('notify-hatch', t.notifyHatch, t.notifyHatchHelp, config.hatch)}
+      ${switchRow('notify-backup', t.notifyBackup, t.notifyBackupHelp, config.backup)}
+      ${switchRow('notify-eggs', t.notifyEggs, t.notifyEggsHelp, config.eggs)}
+      <div id="egg-hour-wrap"${config.eggs ? '' : ' hidden'}>${select('notify-egg-hour', t.notifyEggsHour, hourOptions, String(config.eggHour))}</div>
+      <div class="actions">${button(t.notifyTest, 'notify-test', 'text', 'bell')}</div></section>` : '';
+  const footer = app
+    ? `<div class="stack tight center">${update ? `<a class="button button--tonal" href="${html(update.url)}">${icon('download')}${html(t.updateTitle(update.version))}</a>` : ''}
+        <p class="muted">${html(t.appName + ' · ' + t.appVersion(ctx.version, tools.build))}</p>
+        ${tools.canCheckUpdates() ? '<div>' + button(t.updateCheck, 'update-check', 'text') + '</div>' : ''}</div>`
+    : `<p class="muted">${t.appName} · ${t.version} ${ctx.version}</p>`;
   return {title:t.settings, parent, form:true,
     body:form(`${field('threshold', t.threshold, asInput(settings.threshold), {mode:'numeric'})}
       ${hasFlock ? field('default-per-bird', t.defaultPerBird, asInput(settings.defaultPerBird ?? defaultPerBird), {mode:'numeric'})
@@ -996,13 +1031,27 @@ export function settingsForm(ctx, origin) {
       ${priceInput('ready', t.readyPrice, settings.readyPrice === null ? null : settings.readyPrice / 100)}
       ${hasFlock ? field('laying-weeks', t.layingWeeks, asInput(settings.layingWeeks ?? defaultLayingWeeks), {mode:'numeric'}) +
         '<p class="muted">' + t.layingWeeksHelp + '</p>' : ''}
+      ${tools ? `<section class="card stack tight"><h2>${t.theme}</h2>${themeButtons(tools.theme())}<p class="muted">${t.themeHelp}</p></section>` : ''}
+      ${notifications}
       <section class="card stack tight"><h2>${t.backup}</h2>
         <p class="muted">${settings.lastExport ? t.lastBackup(fmt.fullDate(settings.lastExport)) : t.noBackup}</p>
         <p class="muted">${t.backupHelp}</p>
         <div class="actions">${button(t.makeBackup, 'share', 'tonal', canShare ? 'share' : 'download')}
-          ${canShare ? button(t.downloadBackup, 'export', 'text', 'download') : ''}
-          ${button(t.loadBackup, 'import', 'text')}</div>${fileInput}</section>
-      <p class="muted">${t.appName} · ${t.version} ${ctx.version}</p>`),
+          ${canShare && !app ? button(t.downloadBackup, 'export', 'text', 'download') : ''}
+          ${button(t.loadBackup, 'import', 'text')}</div>${fileInput}
+        ${app ? `<h2 class="subhead">${t.autoBackup}</h2>
+          <p class="muted" id="auto-backup-text">${html(autoText())}</p>
+          ${auto && !auto.ok ? '<p class="warning">' + html(t.autoBackupError) + '</p>' : ''}
+          <div>${button(t.autoBackupNow, 'auto-backup', 'text')}</div>` : '<p class="muted">' + t.webVersion + '</p>'}</section>
+      ${footer}`),
+    mount() {
+      if (!app) return;
+      // Zgoda telefonu: odmowa – opis, gdzie ją zmienić; brak decyzji – przycisk „Zezwól”.
+      tools.permission().then(state => {
+        document.getElementById('notify-denied')?.toggleAttribute('hidden', state !== 'denied');
+        document.getElementById('notify-allow')?.toggleAttribute('hidden', !String(state).startsWith('prompt'));
+      });
+    },
     submit() {
       const threshold = readNumber(value('threshold'), 'threshold', {min:1, max:3650, digits:0});
       const usage = hasFlock
@@ -1011,14 +1060,49 @@ export function settingsForm(ctx, origin) {
       const entered = readNumber(value('ready'), 'ready', {optional:true, min:.01, max:100000000, digits:2});
       const readyPrice = entered === null ? null : Math.round(entered * 100);
       const laying = hasFlock ? {layingWeeks:readNumber(value('laying-weeks'), 'laying-weeks', {min:1, max:200, digits:0})} : {};
-      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage, ...laying}), parent);
+      const checked = name => document.getElementById(name).checked;
+      const notify = app ? {notify:{on:checked('notify-on'), hour:Number(value('notify-hour')), mix:checked('notify-mix'),
+        stock:checked('notify-stock'), hatch:checked('notify-hatch'), backup:checked('notify-backup'), eggs:checked('notify-eggs'),
+        eggHour:Number(value('notify-egg-hour'))}} : {};
+      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage, ...laying, ...notify}), parent);
     },
     change(target) {
       if (target.id === 'backup-file' && target.files[0]) return ctx.importBackup(target.files[0]);
+      if (target.id === 'notify-eggs') document.getElementById('egg-hour-wrap').hidden = !target.checked;
     },
-    action(action) {
+    async action(action) {
       if (action === 'import') document.getElementById('backup-file').click();
       if (action === 'export' || action === 'share') return ctx.exportBackup(action === 'share');
+      if (action.startsWith('theme:')) {
+        tools.setTheme(action.slice(6));
+        for (const element of document.querySelectorAll('[data-action^="theme:"]')) {
+          element.setAttribute('aria-pressed', String(element.dataset.action === action));
+        }
+      }
+      if (action === 'notify-allow' || action === 'notify-test') {
+        let state = await tools.permission();
+        if (state !== 'granted') state = await tools.askPermission();
+        document.getElementById('notify-denied').hidden = state !== 'denied';
+        document.getElementById('notify-allow').hidden = true;
+        if (state !== 'granted') return;
+        tools.reschedule();
+        if (action === 'notify-test') {
+          await tools.test();
+          ctx.notify(t.notifyTestSent);
+        }
+      }
+      if (action === 'auto-backup') {
+        const result = await tools.backupNow();
+        document.getElementById('auto-backup-text').textContent = autoText();
+        ctx.notify(result?.ok ? t.autoBackupDone : t.autoBackupError);
+      }
+      if (action === 'update-check') {
+        try {
+          await tools.checkUpdate();
+          const found = tools.updateInfo();
+          ctx.notify(found ? t.updateTitle(found.version) : t.updateNone);
+        } catch { ctx.notify(t.updateFailed); }
+      }
     }};
 }
 
@@ -1044,7 +1128,13 @@ export function eggForm(ctx, id = 'new', origin) {
       <p class="muted" id="egg-taken"${takenText(date) ? '' : ' hidden'}>${html(takenText(date))}</p>
       <p class="muted">${t.eggsHelp}</p>`, t.save, Boolean(old)),
     // Po wyrenderowaniu ekran ustawia fokus na tytule, więc pole liczby dostaje go chwilę później.
-    mount() { setTimeout(() => document.getElementById('count')?.focus(), 0); },
+    mount() {
+      setTimeout(() => {
+        document.getElementById('count')?.focus();
+        // W aplikacji na Androida samo ustawienie kursora nie zawsze otwiera klawiaturę.
+        if (ctx.native?.isNative()) ctx.native.showKeyboard();
+      }, 0);
+    },
     change(target) {
       if (target.id !== 'date') return;
       const output = document.getElementById('egg-taken');

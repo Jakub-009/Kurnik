@@ -1,0 +1,75 @@
+// Dostosowuje wygenerowany projekt Androida (folder android/):
+//  - numer i nazwa wersji (z package.json i numeru budowania),
+//  - podpis wydania kluczem z sekretów GitHuba,
+//  - ikonka powiadomień na pasku stanu (wypełniona kura),
+//  - uprawnienia do zapisu kopii w Dokumentach (Android 10 i starsze).
+// Można uruchamiać wiele razy – zmiany nie dublują się.
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+const versionName = pkg.version;
+const versionCode = parseInt(process.env.VERSION_CODE || process.env.GITHUB_RUN_NUMBER || '1', 10);
+
+const gradlePath = 'android/app/build.gradle';
+if (!existsSync(gradlePath)) throw new Error('Brak android/app/build.gradle – najpierw „npx cap add android”.');
+let g = readFileSync(gradlePath, 'utf8');
+
+// wersja
+g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+g = g.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+// bez zaciemniania kodu – mniejsze ryzyko, że coś z wtyczek zniknie
+g = g.replace(/minifyEnabled\s+true/, 'minifyEnabled false');
+
+// podpis wydania (dane z zmiennych środowiskowych ustawianych przez GitHub Actions)
+if (!g.includes('signingConfigs {')) {
+  g = g.replace(/(\n\s*buildTypes\s*\{)/, `
+    signingConfigs {
+        release {
+            if (System.getenv("KEYSTORE_PATH")) {
+                storeFile = file(System.getenv("KEYSTORE_PATH"))
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }$1`);
+  g = g.replace(/(release\s*\{\s*\n)(\s*minifyEnabled)/, `$1            if (System.getenv("KEYSTORE_PATH")) {
+                signingConfig = signingConfigs.release
+            }
+$2`);
+}
+if (!g.includes('signingConfig = signingConfigs.release')) throw new Error('Nie udało się dodać podpisu do build.gradle.');
+writeFileSync(gradlePath, g);
+
+// ikonka powiadomień (biała, rysowana wektorowo – wypełniona kura, jak na ikonie aplikacji)
+const drawable = 'android/app/src/main/res/drawable';
+mkdirSync(drawable, { recursive: true });
+writeFileSync(`${drawable}/ic_stat_kurnik.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- wypełniona kura; oko jako otwór (evenOdd) -->
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M6.5 8.5c-1 4 .5 8 4.5 9.5 3.5 1.2 7-.5 8.5-3.5 1-2 1-5 .5-9l-4 3.5c-1.5 1-3 .5-4-1V6.5a3 3 0 0 0-5.5-1.5Z M9.45 6.3a0.85 0.85 0 1 0-1.7 0a0.85 0.85 0 1 0 1.7 0Z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M6.5 8.5c-1 4 .5 8 4.5 9.5 3.5 1.2 7-.5 8.5-3.5 1-2 1-5 .5-9l-4 3.5c-1.5 1-3 .5-4-1V6.5a3 3 0 0 0-5.5-1.5Z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="1.6" android:fillColor="#FFFFFF" android:pathData="M6.5 6 4 7.5l2.5.5Z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M8.5 3.5l1-1.5 1 1.5 1-1.5"/>
+    <path android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M10.5 18.5V21H9M15 18.5V21h-1.5"/>
+</vector>
+`);
+
+// Kopia do Dokumentów: na Androidzie 10 i starszych potrzebne uprawnienie do pamięci
+const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+let m = readFileSync(manifestPath, 'utf8');
+if (!m.includes('WRITE_EXTERNAL_STORAGE')) {
+  m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', `<uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />`);
+}
+if (!m.includes('requestLegacyExternalStorage')) {
+  m = m.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
+}
+if (!m.includes('WRITE_EXTERNAL_STORAGE') || !m.includes('requestLegacyExternalStorage')) throw new Error('Nie udało się dopisać uprawnień do AndroidManifest.xml.');
+writeFileSync(manifestPath, m);
+
+console.log(`Android: wersja ${versionName} (${versionCode}), podpis i ikonka powiadomień gotowe.`);

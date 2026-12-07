@@ -1,6 +1,7 @@
 import {icon} from './icons.js';
 import * as fmt from './format.js';
 import {t} from './texts.js';
+import {vibrate} from '../src/native.js';
 
 export const html = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -181,8 +182,10 @@ export function showFormError(error) {
 
 // Krótka wibracja: po zapisie, usunięciu i cofnięciu („ok”) albo przy błędzie („error”).
 // Działa na Androidzie; na iPhonie przeglądarka jej nie obsługuje i nic się nie dzieje.
+// W aplikacji na Androida przez wtyczkę Haptics (WebView bez niej nie wibruje).
 const vibrations = {ok:12, error:[20, 60, 20]};
 export function haptic(kind = 'ok') {
+  if (vibrate(kind)) return;
   try { navigator.vibrate?.(vibrations[kind]); }
   catch { /* brak wibracji to nie błąd */ }
 }

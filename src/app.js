@@ -2,12 +2,14 @@ import {isoDate} from './calc/index.js';
 import {decodeBackup, encodeBackup} from './backup.js';
 import {loadData, openDatabase, refreshPrices, saveData, stores} from './db.js';
 import {derive, setCurrent} from './model.js';
+import * as native from './native.js';
+import {notifyConfig, reminderPlan} from './reminders.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
 import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.12.0';
+const version = '2.0.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -22,7 +24,7 @@ const routes = {
   mix:(ctx,id) => forms.mixForm(ctx,'mix',id,history.state?.origin),
   'batch-form':(ctx,id) => forms.mixForm(ctx,'batch-form',id),
   finish:forms.finishForm, check:forms.checkForm, 'cohort-form':forms.cohortForm, change:forms.changeForm, settings:forms.settingsForm,
-  eggs:views.eggsView, 'egg-form':forms.eggForm,
+  eggs:views.eggsView, 'egg-form':forms.eggForm, year:views.yearView,
   'rearing-form':forms.rearingForm, hatch:forms.hatchForm, 'feed-switch':forms.feedSwitchForm, transfer:forms.transferForm,
 };
 
@@ -39,6 +41,7 @@ let undoAction;
 let displayedDate;
 let pendingPop = false;
 let restoreDone;
+let pendingRoute;
 
 function readRoute() {
   return location.hash.slice(1) || 'start';
@@ -73,8 +76,9 @@ function render(focus = true, resetScroll = true) {
   const [name,...args] = route.split('/');
   const context = {
     data, derived:derive(data,displayedDate), today:displayedDate, version,
-    commit, confirm, go, done:complete, setCurrent, importBackup, exportBackup,
-    dirty:(value = true) => { dirty = value; }
+    commit, confirm, go, done:complete, setCurrent, importBackup, exportBackup, notify,
+    dirty:(value = true) => { dirty = value; },
+    native:nativeTools
   };
   screen?.unmount?.();
   screen = Object.hasOwn(routes,name) ? routes[name](context,...args) : views.missing();
@@ -166,6 +170,7 @@ async function write(update) {
     refreshPrices(after);
     await saveData(db,before,after);
     data = after;
+    rescheduleSoon();
     return {before,after,result};
   } catch (error) {
     if (error.conflict) data = await loadData(db);
@@ -188,6 +193,7 @@ async function commit(update,target,message = t.saved) {
       const restored = previousVersion(before,after);
       await saveData(db,after,restored);
       data = restored;
+      rescheduleSoon();
       dirty = false;
       render(false,false);
       haptic();
@@ -208,6 +214,10 @@ async function exportBackup(share) {
   if (dirty && !await discard()) return;
   const today = isoDate();
   const name = 'kurnik-kopia-' + today + '.json';
+  if (native.isNative()) {
+    // W aplikacji Android nie ma pobierania plików z przeglądarki – tylko systemowe „Udostępnij”.
+    if (!await native.shareBackup(name,encodeBackup(data,today))) return;
+  } else {
   const file = new File([encodeBackup(data,today)],name,{type:'application/json'});
   if (share && navigator.canShare?.({files:[file]})) {
     try { await navigator.share({files:[file]}); }
@@ -222,6 +232,7 @@ async function exportBackup(share) {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url),30000);
+  }
   }
   const saved = await write(next => { next.settings[0].lastExport = today; });
   if (!saved) return;
@@ -377,7 +388,8 @@ async function initialize() {
   try {
     db = await openDatabase();
     data = await loadData(db);
-    route = readRoute();
+    route = pendingRoute ?? readRoute();
+    pendingRoute = undefined;
     historyIndex = history.state?.kurnik ?? 0;
     if (!Number.isInteger(history.state?.kurnik) && route !== 'start') {
       // Otwarcie od razu na podstronie: pod spodem kładziemy Start, żeby „wstecz” nie zamykało aplikacji.
@@ -391,7 +403,8 @@ async function initialize() {
     return;
   }
   navigator.storage?.persist?.().catch(() => {});
-  if ('serviceWorker' in navigator) {
+  if (native.isNative()) startNative();
+  if ('serviceWorker' in navigator && !native.isNative()) {
     // Po włączeniu nowej wersji strona przeładowuje się sama, chyba że w formularzu są niezapisane zmiany.
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloading = false;
@@ -423,4 +436,74 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && data && !dirty && !busy && displayedDate !== isoDate()) render(false,false);
 });
 
+// ───────────── aplikacja na Androida ─────────────
+
+let rescheduleTimer;
+function rescheduleSoon() {
+  if (!native.isNative()) return;
+  clearTimeout(rescheduleTimer);
+  rescheduleTimer = setTimeout(() => {
+    const today = isoDate();
+    const config = notifyConfig(data.settings[0]);
+    native.schedule(reminderPlan(data,derive(data,today),today,config),config).catch(() => {});
+  },800);
+}
+
+const hasData = () => data.batches.length > 0 || data.cohorts.length > 0 || data.eggs.length > 0 || data.ingredientEvents.length > 0;
+
+async function runAutoBackup(force = false) {
+  if (!data || (!force && !hasData())) return null;
+  const today = isoDate();
+  return native.autoBackup(encodeBackup(data,today,{auto:true}),today,{force});
+}
+
+const nativeTools = {
+  isNative:native.isNative, showKeyboard:native.showKeyboard, theme:native.theme, setTheme:native.setTheme, state:native.deviceState, build:native.BUILD,
+  folder:native.AUTO_FOLDER, permission:native.permissionState, askPermission:native.askPermission,
+  test:native.testNotification, canCheckUpdates:native.canCheckUpdates, updateInfo:() => native.updateInfo(version),
+  backupNow:() => runAutoBackup(true), checkUpdate:() => native.checkUpdate({force:true}), reschedule:rescheduleSoon
+};
+
+// Kopia automatyczna i sprawdzenie wersji po starcie i po powrocie do aplikacji, bez blokowania ekranu.
+function background() {
+  setTimeout(async () => {
+    const before = JSON.stringify([native.deviceState().autoBackup?.ok, native.updateInfo(version)]);
+    try { await runAutoBackup(); } catch { /* spróbujemy przy następnym otwarciu */ }
+    try { await native.checkUpdate(); } catch { /* bez internetu */ }
+    const after = JSON.stringify([native.deviceState().autoBackup?.ok, native.updateInfo(version)]);
+    if (before !== after && route === 'start' && !dirty && !busy && !dialog.open) render(false,false);
+  },2500);
+}
+
+function startNative() {
+  native.setupApp({
+    // Systemowy „wstecz”: zamknij okno pytania → cofnij ekran (formularz zapyta o niezapisane zmiany) → zamknij aplikację.
+    onBack(exit) {
+      if (dialog.open) { dialog.close('no'); return; }
+      if (busy) return;
+      if (historyIndex > 0) history.back();
+      else exit();
+    },
+    onResume() {
+      rescheduleSoon();
+      background();
+    }
+  });
+  const state = native.deviceState();
+  if (!state.asked) {
+    // Pierwsze uruchomienie: zgoda na powiadomienia (Android pyta tylko raz).
+    localStorage.setItem('kurnik-device', JSON.stringify({...state, asked:true}));
+    native.askPermission().then(rescheduleSoon);
+  } else rescheduleSoon();
+  background();
+}
+
+// Dotknięcie powiadomienia: otwiera właściwy ekran (także gdy aplikacja dopiero się uruchamia).
+native.onNotificationTap(extra => {
+  if (!extra.route) return;
+  if (!data) { pendingRoute = extra.route; return; }
+  run(() => go(extra.route));
+});
+
+native.applyTheme();
 initialize();

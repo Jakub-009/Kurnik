@@ -28,9 +28,10 @@ function uniqueKeys(rows,key) {
   return new Set(rows.map(row => row[key])).size === rows.length;
 }
 
-export function encodeBackup(data, today) {
+// Kopia automatyczna (Dokumenty w telefonie) nie zmienia daty ostatniej kopii poza telefonem.
+export function encodeBackup(data, today, {auto = false} = {}) {
   const saved = structuredClone(data);
-  saved.settings[0].lastExport = today;
+  if (!auto) saved.settings[0].lastExport = today;
   return JSON.stringify({format,version,exportedAt:today,data:saved},null,2);
 }
 

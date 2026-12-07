@@ -9,6 +9,13 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <script>
+    // Motyw przed pierwszym rysowaniem (bez mignięcia jasnego ekranu). Ustawienia → Wygląd.
+    try {
+      var theme = (JSON.parse(localStorage.getItem('kurnik-device')) || {}).theme;
+      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+    } catch (error) {}
+  </script>
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/components.css">
   <link rel="stylesheet" href="./styles/app.css">

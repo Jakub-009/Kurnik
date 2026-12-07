@@ -307,7 +307,7 @@ test('kopia z wersji 1.5 od Codexa (dodatek w kg, savedOrder, rocznik bez uwag) 
   assert.equal(batchBaseMass(restored.batches[0]), 100000);
 });
 
-test('Start „co dalej”: następne mieszanie, 3 kończące się składniki, stado; bez FAB', () => {
+test('Start „co dalej”: następne mieszanie, składniki poniżej progu, stado; bez FAB', () => {
   const {data, ingredients, recipe} = fixture();
   let screen = start(ctxOf(data));
   assert.equal(screen.floating, undefined);
@@ -332,7 +332,8 @@ test('Start „co dalej”: następne mieszanie, 3 kończące się składniki, s
   assert.doesNotMatch(screen.body, /około|ok\./);
   assert.match(screen.body, /Ze stanu zmieszasz do 24 kg[\s\S]*najmniej: Śruta sojowa/);
   assert.match(screen.body, /Zapasy[\s\S]*Śruta sojowa/);
-  assert.equal((screen.body.match(/class="supply-row/g) ?? []).length, 3);
+  // Tylko składniki, którym zostało mniej dni niż próg (30): pozostałe mają zapas na ponad 100 dni.
+  assert.equal((screen.body.match(/class="supply-row/g) ?? []).length, 1);
   assert.match(screen.body, /Kury[\s\S]*>30<span class="unit">szt\.[\s\S]*26 kur · 4 koguty/);
   assert.match(screen.body, /Zużycie dziennie[\s\S]*3,6<span class="unit">kg[\s\S]*120 g na sztukę · wg Ustawień/);
   assert.doesNotMatch(screen.body, /Zrób kopię/);
@@ -722,4 +723,117 @@ test('ile zostało: stan partii liczy się od wpisu, a zużycie na sztukę uczy 
   const form = checkForm(ctx, batch.id, 'batch');
   assert.match(form.body, /Według Kurnika/);
   assert.match(form.body, /value="80"/);
+});
+
+// ───────────── 2.0: przypomnienia, podsumowanie roku, wersja ─────────────
+import {notifyConfig, reminderPlan} from '../src/reminders.js';
+import {yearSummary} from '../src/model.js';
+import {yearView} from '../src/views.js';
+import {isNewer} from '../src/native.js';
+import {readFileSync} from 'node:fs';
+import {addDays} from '../src/calc/index.js';
+import {t} from '../ui/texts.js';
+
+test('2.0 – jeden numer wersji w package.json, src/app.js i sw.js', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8').match(/const version = '([^']+)'/)[1];
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').match(/const VERSION = '([^']+)'/)[1];
+  assert.equal(app, pkg);
+  assert.equal(sw, pkg);
+});
+
+test('2.0 – nowa wersja z GitHuba: numer, potem numer budowania', () => {
+  assert.equal(isNewer('v2.0.1-3', '2.0.0', '9'), true);
+  assert.equal(isNewer('v2.0.0-9', '2.0.0', '9'), false);
+  assert.equal(isNewer('v2.0.0-10', '2.0.0', '9'), true);
+  assert.equal(isNewer('v1.9.9-50', '2.0.0', '9'), false);
+});
+
+test('2.0 – ustawienia powiadomień: domyślne, jajka wyłączone, złe wartości poprawione', () => {
+  assert.deepEqual(notifyConfig({}), {on:true, hour:8, mix:true, stock:true, hatch:true, backup:true, eggs:false, eggHour:19});
+  const config = notifyConfig({notify:{hour:30, eggs:true, mix:'tak'}});
+  assert.equal(config.hour, 8);
+  assert.equal(config.eggs, true);
+  assert.equal(config.mix, true);
+});
+
+test('2.0 – przypomnienia: mieszanka, składnik poniżej progu, inkubacja, kopia, jajka', () => {
+  const {data, ingredients, recipe} = fixture();
+  const now = '2026-11-23';
+  data.batches.push(record({mass:50000, massBasis:'base', date:'2026-11-15', start:'2026-11-15', end:null, remaining:null,
+    recipeName:'Podstawowa', recipeId:recipe.id, items:[{ingredientId:ingredients[0].id, grams:50000}]}));
+  ingredients.forEach((row, i) => data.ingredientEvents.push(record({ingredientId:row.id, type:'purchase',
+    grams:i === 2 ? 50000 : 2000000, date:now})));
+  data.cohorts.push(record({name:'Kury', date:'2026-01-01', dateKind:'hatch', weeks:null, hens:26, roosters:4, rearing:null, mark:'', notes:''}),
+    record({name:'Inkubacja 2026', date:null, dateKind:'hatch', weeks:null, hens:0, roosters:0, mark:'', notes:'',
+      rearing:{method:'incubator', setDate:'2026-11-20', eggs:12, infertile:null, dead:null, hatched:null, chicks:null, feedFrom:null}}));
+  data.eggs.push(record({date:now, count:11}));
+  data.settings[0].lastExport = '2026-11-01';
+  const derived = derive(data, now);
+  const plan = reminderPlan(data, derived, now, notifyConfig({notify:{eggs:true}}));
+  const lines = date => plan.main.find(day => day.date === date)?.lines ?? [];
+  // Mieszanka: 19,4 kg przy 3,6 kg dziennie → koniec 28.11; przypomnienie 26.11 i 28.11.
+  const end = plan.main.find(day => day.lines.includes(t.remindMixToday));
+  assert.ok(end, 'brak przypomnienia o końcu mieszanki');
+  assert.ok(lines(addDays(end.date, -2)).some(text => text.startsWith('Mieszanka skończy się za 2 dni')));
+  assert.equal(end.route, 'feed');
+  // Inkubacja: 18. dzień = wstawienie + 17 dni, 21. dzień = data z ekranu inkubacji (wstawienie + 21).
+  assert.ok(lines('2026-12-07').some(text => text.includes('18. dzień')));
+  assert.ok(lines('2026-12-11').some(text => text.includes('21. dzień')));
+  assert.equal(plan.main.find(day => day.date === '2026-12-07').route.startsWith('cohort/'), true);
+  // Śruta (50 kg): przypomnienie w dniu, gdy zapasu zostanie na 30 dni; reszta (2 t) poza 60 dniami – bez przypomnień.
+  const soy = plan.main.find(day => day.lines.includes('Śruta sojowa: zapas na 30 dni'));
+  assert.ok(soy);
+  assert.equal(soy.route, 'ingredient/' + ingredients[2].id);
+  assert.equal(plan.main.filter(day => day.lines.some(text => /: zapas na|się kończy$/.test(text))).length, 1);
+  // Składnik, który już ma mniej niż próg: bez przypomnienia o progu (widać go na Starcie), tylko w dniu końca.
+  data.ingredientEvents.push(record({ingredientId:ingredients[2].id, type:'withdrawal', grams:-40000, date:now, price:null, batchId:null, notes:''}));
+  const low = reminderPlan(data, derive(data, now), now, notifyConfig({}));
+  assert.ok(!low.main.some(day => day.lines.includes('Śruta sojowa: zapas na 30 dni')));
+  assert.ok(low.main.some(day => day.lines.includes('Śruta sojowa: dziś się kończy')));
+  // Kopia: 30 dni od ostatniej.
+  assert.ok(lines('2026-12-01').some(text => text.startsWith('Zrób kopię danych')));
+  // Jajka: dziś wpisane, więc od jutra, 13 dni.
+  assert.equal(plan.eggs[0], '2026-11-24');
+  assert.equal(plan.eggs.length, 13);
+  // Wyłączone wszystko → pusto.
+  const none = reminderPlan(data, derived, now, {...notifyConfig({}), mix:false, stock:false, hatch:false, backup:false, eggs:false});
+  assert.deepEqual(none, {main:[], eggs:[]});
+});
+
+test('2.0 – podsumowanie roku: zmieszano, koszt, zakupy, jajka, kury', () => {
+  const {data, ingredients, recipe, composition} = fixture();
+  const now = '2026-11-23';
+  ingredients.forEach(row => data.ingredientEvents.push(record({ingredientId:row.id, type:'purchase', grams:100000,
+    price:{cents:10000, grams:100000}, priceMode:'per-kg', date:'2026-03-01', batchId:null, notes:''})));
+  ingredients.forEach(row => { row.price = {cents:10000, grams:100000}; });
+  const items = scaleBatch(composition, 100000).map(item => ({ingredientId:item.ingredientId, name:item.name, unit:item.unit,
+    density:item.density, grams:item.grams, price:{cents:10000, grams:100000}, ...(item.additive ? {additive:true, millilitres:item.millilitres} : {})}));
+  putBatch(data, null, {recipeId:recipe.id, recipeName:recipe.name, date:'2026-10-01', start:'2026-10-01', end:'2026-10-27', remaining:0,
+    mass:100000, items, massBasis:'base'});
+  putBatch(data, null, {recipeId:recipe.id, recipeName:recipe.name, date:'2025-12-20', start:'2025-12-20', end:'2026-01-15', remaining:0,
+    mass:100000, items, massBasis:'base'});
+  data.cohorts.push(record({name:'Kury', date:'2025-04-01', dateKind:'hatch', weeks:null, hens:20, roosters:2, rearing:null, mark:'', notes:''}));
+  data.cohortChanges.push(record({cohortId:data.cohorts[0].id, type:'loss', sex:'hens', count:2, date:'2026-06-01', notes:''}));
+  data.eggs.push(record({date:'2026-10-10', count:12}), record({date:'2026-10-11', count:10}), record({date:'2025-10-11', count:9}));
+  const sum = yearSummary(data, derive(data, now), 2026, now);
+  assert.equal(sum.batches, 1);
+  assert.equal(sum.mixed, 100000);
+  near(sum.cents, items.reduce((total, item) => total + item.grams / 10, 0), 1e-6);
+  assert.equal(sum.purchases, 7);
+  assert.equal(sum.bought, 70000);
+  assert.equal(sum.eggs.eggs, 22);
+  assert.equal(sum.eggs.days, 2);
+  assert.equal(sum.lost, 2);
+  assert.equal(sum.added, 0);
+  assert.equal(sum.flock.total, 20);
+  assert.deepEqual(sum.years, [2025, 2026]);
+  const body = yearView(ctxOf(data, now)).body;
+  assert.match(body, /Zmieszano[\s\S]*100<span class="unit">kg/);
+  assert.match(body, /‹ 2025/);
+  assert.match(body, /Październik 2026/);
+  assert.doesNotMatch(body, /około|ok\./);
+  const previous = yearSummary(data, derive(data, now), 2025, now);
+  assert.equal(previous.batches, 1);
+  assert.equal(previous.added, 22);
 });

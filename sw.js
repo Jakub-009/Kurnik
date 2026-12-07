@@ -1,4 +1,4 @@
-const VERSION = '1.12.0';
+const VERSION = '2.0.0';
 const CACHE_PREFIX = 'kurnik:' + self.registration.scope + ':';
 const CACHE = CACHE_PREFIX + VERSION;
 const SHELL = [
@@ -8,7 +8,7 @@ const SHELL = [
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './ui/components.js', './ui/format.js', './ui/icons.js', './ui/texts.js',
   './src/app.js', './src/backup.js', './src/migrate.js', './src/db.js', './src/model.js',
-  './src/views.js', './src/forms.js', './src/calc/index.js',
+  './src/views.js', './src/forms.js', './src/calc/index.js', './src/native.js', './src/reminders.js',
 ];
 
 self.addEventListener('install', event => {

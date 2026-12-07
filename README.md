@@ -1,8 +1,10 @@
 # Kurnik
 
-Prywatna aplikacja na telefon: receptury paszy, mieszanie, magazyn składników i stado. Działa bez internetu. Dane są tylko w telefonie (w przeglądarce Chrome), repozytorium zawiera sam kod.
+Prywatna aplikacja na telefon: receptury, mieszanie, magazyn składników, kury i jajka. Działa bez internetu. Dane są tylko w telefonie, repozytorium zawiera sam kod.
 
-## Instalacja na telefonie
+Dwie wersje z tego samego kodu: **aplikacja na Androida (APK)** – opis w [ANDROID.md](ANDROID.md) – i wersja w przeglądarce (GitHub Pages) poniżej. Mają osobne dane; przenosi się je kopią.
+
+## Wersja w przeglądarce – instalacja
 
 1. W repozytorium: **Settings → Pages → Deploy from a branch → main → /(root) → Save**.
 2. Otwórz adres GitHub Pages w Chrome na telefonie.
@@ -18,9 +20,9 @@ Prywatna aplikacja na telefon: receptury paszy, mieszanie, magazyn składników 
 ## Nowa wersja
 
 1. Zrób kopię danych.
-2. Wgraj zmienione pliki do repozytorium (te same ścieżki). Numer `VERSION` w `sw.js` musi być nowy.
+2. Wgraj zmienione pliki do repozytorium (te same ścieżki). Numer wersji musi być nowy i taki sam w `package.json`, `src/app.js` i `sw.js`.
 3. Otwórz Kurnik z internetem. Gdy pojawi się „Jest nowa wersja”, zamknij Kurnik i otwórz go jeszcze raz. Dane zostają.
 
-Testy obliczeń: `node --test tests/kurnik.test.js` (Node.js 20 lub nowszy). Szczegóły: katalog `specyfikacja/`.
+Testy obliczeń: `node --test tests/kurnik.test.js` (Node.js 22 lub nowszy). Szczegóły: katalog `specyfikacja/`.
 
-Ikony: [Lucide](https://lucide.dev) (licencja ISC, `icons/LUCIDE-LICENSE`); worek, paleta i kura narysowane w tym samym stylu.
+Ikony: [Lucide](https://lucide.dev) (licencja ISC, `icons/LUCIDE-LICENSE`); worek, paleta i kura narysowane w tym samym stylu. Ikona aplikacji Android: `assets/` (kurnik z wypełnioną kurą).

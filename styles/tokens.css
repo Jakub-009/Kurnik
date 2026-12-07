@@ -63,5 +63,77 @@
   --ink: #1C1C17;
   --muted: #6B6A60;
   --card-shadow: 0 1px 2px rgba(60, 50, 20, .06);
+  --card: #FFFFFF;
+  --field-border: #D8D4C7;
   --md-sys-elevation: 0 2px 6px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.12);
+}
+
+/* Ciemny motyw: z Ustawień (Ciemny) albo „Auto”, gdy telefon ma ciemny tryb. Te same zielenie, spokojne, bez czerni. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #8FD18F;
+  --md-sys-color-on-primary: #0B2810;
+  --md-sys-color-primary-container: #1F4D27;
+  --md-sys-color-on-primary-container: #C9F2C6;
+  --md-sys-color-secondary-container: #2D3E2C;
+  --md-sys-color-on-secondary-container: #D4E8CF;
+  --md-sys-color-secondary: #B8CCB3;
+  --md-sys-color-tertiary-container: #4A2E16;
+  --md-sys-color-on-tertiary-container: #FFDCC2;
+  --md-sys-color-tertiary: #F2A96B;
+  --md-sys-color-error-container: #5C1814;
+  --md-sys-color-on-error-container: #FFDAD6;
+  --md-sys-color-error: #FFB4AB;
+  --md-sys-color-surface: #141613;
+  --md-sys-color-on-surface: #E4E3DA;
+  --md-sys-color-surface-container-low: #1E211D;
+  --md-sys-color-surface-container: #232622;
+  --md-sys-color-surface-container-high: #2C302B;
+  --md-sys-color-surface-container-highest: #343832;
+  --md-sys-color-on-surface-variant: #C4C4B8;
+  --md-sys-color-outline: #8E8F84;
+  --md-sys-color-outline-variant: #2E312C;
+  --md-sys-color-inverse-surface: #E4E3DA;
+  --md-sys-color-inverse-on-surface: #1C1C17;
+  --md-sys-color-inverse-primary: #2E6B36;
+  --ink: #ECEBE3;
+  --muted: #A4A598;
+  --card: #1E211D;
+  --field-border: #3A3E37;
+  --card-shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #8FD18F;
+    --md-sys-color-on-primary: #0B2810;
+    --md-sys-color-primary-container: #1F4D27;
+    --md-sys-color-on-primary-container: #C9F2C6;
+    --md-sys-color-secondary-container: #2D3E2C;
+    --md-sys-color-on-secondary-container: #D4E8CF;
+    --md-sys-color-secondary: #B8CCB3;
+    --md-sys-color-tertiary-container: #4A2E16;
+    --md-sys-color-on-tertiary-container: #FFDCC2;
+    --md-sys-color-tertiary: #F2A96B;
+    --md-sys-color-error-container: #5C1814;
+    --md-sys-color-on-error-container: #FFDAD6;
+    --md-sys-color-error: #FFB4AB;
+    --md-sys-color-surface: #141613;
+    --md-sys-color-on-surface: #E4E3DA;
+    --md-sys-color-surface-container-low: #1E211D;
+    --md-sys-color-surface-container: #232622;
+    --md-sys-color-surface-container-high: #2C302B;
+    --md-sys-color-surface-container-highest: #343832;
+    --md-sys-color-on-surface-variant: #C4C4B8;
+    --md-sys-color-outline: #8E8F84;
+    --md-sys-color-outline-variant: #2E312C;
+    --md-sys-color-inverse-surface: #E4E3DA;
+    --md-sys-color-inverse-on-surface: #1C1C17;
+    --md-sys-color-inverse-primary: #2E6B36;
+    --ink: #ECEBE3;
+    --muted: #A4A598;
+    --card: #1E211D;
+    --field-border: #3A3E37;
+    --card-shadow: none;
+  }
 }

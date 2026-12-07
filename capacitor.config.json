@@ -1,0 +1,18 @@
+{
+  "appId": "pl.jakub009.kurnik",
+  "appName": "Kurnik",
+  "webDir": "www",
+  "backgroundColor": "#F3EFE6",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_kurnik",
+      "iconColor": "#2E6B36"
+    },
+    "Keyboard": {
+      "resizeOnFullScreen": true
+    }
+  }
+}
