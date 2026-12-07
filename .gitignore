@@ -1,0 +1,11 @@
+# Budowanie aplikacji Android – powstaje na GitHubie, nie trzymamy w repozytorium
+node_modules/
+www/
+android/
+*.apk
+*.keystore
+*.jks
+SEKRETY*.txt
+# Kopie danych – repozytorium jest publiczne
+kurnik-kopia-*.json
+kurnik-auto-*.json
