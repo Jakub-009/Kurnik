@@ -9,8 +9,8 @@ const dateFormats = {
   heading: new Intl.DateTimeFormat(locale, {weekday:'long', month:'long', day:'numeric', timeZone:'UTC'}),
   month: new Intl.DateTimeFormat(locale, {month:'2-digit', year:'2-digit', timeZone:'UTC'}),
   monthName: new Intl.DateTimeFormat(locale, {month:'long', year:'numeric', timeZone:'UTC'}),
-  day: new Intl.DateTimeFormat(locale, {day:'numeric', month:'short', timeZone:'UTC'}),
-  dayYear: new Intl.DateTimeFormat(locale, {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}),
+  day: new Intl.DateTimeFormat(locale, {day:'numeric', month:'long', timeZone:'UTC'}),
+  dayYear: new Intl.DateTimeFormat(locale, {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}),
 };
 const moneyFormat = new Intl.NumberFormat(locale, {style:'currency', currency:'PLN', useGrouping:'always'});
 
@@ -27,8 +27,9 @@ export function quantity(value, unit = 'kg', mixing = false) {
   return number(value, digits, mixing && Math.abs(value) < 10 ? Math.min(digits, 2) : 0) + ' ' + unit;
 }
 
+// Do odważenia: od 5 kg co 100 g, od 1 kg co 50 g, poniżej co 10 g (małe dodatki waży się dokładniej).
 export function mixingQuantity(value, unit = 'kg') {
-  const step = value >= 5 ? 10 : value >= .05 ? 20 : 1000;
+  const step = value >= 5 ? 10 : value >= 1 ? 20 : value >= .05 ? 100 : 1000;
   const rounded = Math.round(value * step) / step;
   return number(rounded,3) + ' ' + unit;
 }
@@ -51,7 +52,7 @@ export const fullDate = value => dateFormats.full.format(new Date(value));
 export const listDate = (value, today) => (value.slice(0, 4) === today.slice(0, 4)
   ? dateFormats.short : dateFormats.full).format(new Date(value));
 
-// Krótka data: „17 gru”, z rokiem tylko gdy inny niż bieżący.
+// Data z nazwą miesiąca: „17 grudnia”, z rokiem tylko gdy inny niż bieżący.
 export const shortDate = (value, today) => (value.slice(0, 4) === today.slice(0, 4)
   ? dateFormats.day : dateFormats.dayYear).format(new Date(value));
 
@@ -61,6 +62,8 @@ export function counted(value, forms) {
 }
 
 export const days = value => counted(value, t.forms.days);
+export const weeks = value => counted(value, t.forms.weeks);
+export const monthsCount = value => counted(value, t.forms.monthsCount);
 export const birds = value => counted(value, t.forms.birds);
 export const hens = value => counted(value, t.forms.hens);
 export const roosters = value => counted(value, t.forms.roosters);
@@ -68,11 +71,12 @@ export const batchCount = value => counted(value, t.forms.batches);
 export const chicks = value => counted(value, t.forms.chicks);
 export const eggs = value => counted(value, t.forms.eggs);
 export const ingredientCount = value => counted(value, t.forms.ingredients);
+export const portionCount = value => counted(value, t.forms.portions);
 
 export function age({months, minimum}) {
   const years = Math.floor(months / 12);
   const yearLabel = years ? counted(years, t.forms.years) : '';
-  const monthLabel = !years || months % 12 ? number(months % 12) + ' ' + t.months : '';
+  const monthLabel = !years || months % 12 ? counted(months % 12, t.forms.monthsCount) : '';
   return (minimum ? t.atLeast + ' ' : '') + [yearLabel, monthLabel].filter(Boolean).join(' ');
 }
 
@@ -80,6 +84,18 @@ export function age({months, minimum}) {
 export const preciseMass = grams => number(grams / 1000, 2) + ' kg';
 export const precise = (value, unit) => number(value, unit === 'l' ? 3 : 2) + ' ' + unit;
 export const monthYear = value => dateFormats.month.format(new Date(value));
+
+// Godzina w strefie telefonu: „7:41”.
+const timeFormat = new Intl.DateTimeFormat(locale, {hour:'numeric', minute:'2-digit'});
+export const time = date => timeFormat.format(date);
+// Długość: „7 h 58 min”.
+export function duration(minutes) {
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  return hours + ' h' + (total % 60 ? ' ' + (total % 60) + ' min' : '');
+}
+// Pierwsza litera wielka: „Czwartek, 10 grudnia”.
+export const capital = text => text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 
 // „listopad 2026” z „2026-11”.
 export const monthName = month => {

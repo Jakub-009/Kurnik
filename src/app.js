@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '2.0.1';
+const version = '2.1.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -17,7 +17,7 @@ const status = document.getElementById('status');
 const undo = document.getElementById('undo');
 const dialog = document.getElementById('dialog');
 const routes = {
-  start:views.start, feed:views.feed, stock:views.warehouse, flock:views.flockView,
+  start:views.start, feed:views.feed, stock:views.warehouse, flock:views.coopView,
   recipe:views.recipeView, batch:views.batchView, ingredient:views.ingredientView, cohort:views.cohortView,
   'recipe-form':forms.recipeForm, 'ingredient-form':forms.ingredientForm, movement:forms.movementForm,
   'movement-detail':views.movementDetail, 'recipe-order':forms.recipeOrderForm,
@@ -84,7 +84,7 @@ function render(focus = true, resetScroll = true) {
   screen = Object.hasOwn(routes,name) ? routes[name](context,...args) : views.missing();
   app.innerHTML = views.frame(screen,route);
   screen.mount?.();
-  document.title = screen.title === t.appName ? t.appName : screen.title + ' · ' + t.appName;
+  document.title = route === 'start' || screen.title === t.appName ? t.appName : screen.title + ' · ' + t.appName;
   if (resetScroll) window.scrollTo(0,0);
   if (focus) app.querySelector('h1').focus({preventScroll:true});
 }

@@ -286,3 +286,24 @@ button, input, select, textarea { font-family: inherit; }
 .page--form { min-height: 0; }
 .screen-form { min-height: 0; }
 .form-actions { margin-top: 8px; }
+
+/* 2.1: data jako tytuł Startu, słońce, części zakładki Kurnik, liczba porcji */
+.app-bar-text--large h1 { font-size: 1.625rem; line-height: 1.2; }
+.sun { display: grid; gap: 2px; margin-top: -8px; padding-inline: 4px; font-size: .875rem; color: var(--muted); }
+.sun-times { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 2px; }
+.sun-times span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sun-times b { color: var(--ink); font-weight: 700; }
+.sun .icon { width: 18px; height: 18px; flex-basis: 18px; }
+.sun-hint { color: var(--ink); font-weight: 500; }
+.segment-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--md-sys-color-surface-container-high); }
+.segment-tabs button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600; font-size: .9375rem; }
+.segment-tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: var(--card-shadow); }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .icon-button { width: 52px; height: 52px; border: 1px solid var(--field-border); border-radius: 12px; background: var(--card); color: var(--ink); }
+.stepper output { min-width: 96px; text-align: center; font-size: 1.125rem; font-weight: 700; color: var(--ink); }
+.next-portion { padding-top: 12px; }
+/* Pola dat obok siebie: na Androidzie pole daty ma szerokość wewnętrzną większą niż kolumna i wchodziło na sąsiednie. */
+.form-grid > .field, .field input[type="date"] { min-width: 0; }
+.field input[type="date"] { width: 100%; max-width: 100%; }
+#mix-dates { grid-template-columns: 1fr; }
+#date-rows { gap: 8px; }

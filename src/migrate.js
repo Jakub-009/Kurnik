@@ -1,11 +1,17 @@
 import {isAdditive} from './calc/index.js';
 import {t} from '../ui/texts.js';
 
+export const defaultSun = {on:true, place:'Kępno', lat:51.2786, lon:17.9897, target:14, hint:true};
+
 // Ujednolica dane z wersji 1.0–1.5 w pamięci. Nie zmienia liczb, dat, partii ani ruchów magazynowych.
 // Wywoływane po wczytaniu bazy i po imporcie kopii. Można wywołać wielokrotnie.
 export function normalizeData(data) {
   // Jajka są od wersji 1.10; starsze bazy i kopie ich nie mają.
   if (!Array.isArray(data.eggs)) data.eggs = [];
+  // Słońce na Starcie (od wersji 2.1): domyślnie Kępno, dzień 14 h, podpowiedź doświetlania włączona.
+  for (const settings of data.settings ?? []) {
+    if (settings.sun === undefined) settings.sun = {...defaultSun};
+  }
   for (const ingredient of data.ingredients) {
     if (ingredient.kind === undefined) ingredient.kind = isAdditive(ingredient) ? 'additive' : 'base';
     // Pochodzenie: przy pierwszym uruchomieniu bierzemy je z ostatniego dodania (Zakup / Własny).

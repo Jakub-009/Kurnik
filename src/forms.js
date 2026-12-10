@@ -9,6 +9,7 @@ import * as fmt from '../ui/format.js';
 import {icon} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
 import {notifyConfig} from './reminders.js';
+import {defaultSun} from './migrate.js';
 
 const amountLimit = 10000000;
 const amountOptions = {min:.001, max:amountLimit};
@@ -125,6 +126,20 @@ export function recipeForm(ctx, id) {
   };
   const items = old ? old.items.map(item => readLine(item.ingredientId, item.amount / 1000)).join('') : readLine();
   const lines = () => [...document.querySelectorAll('[data-recipe-line]')];
+  // Na ile kg jest receptura: suma składników bez dodatków. Mieszanie i tak przelicza na dowolną masę porcji.
+  function recipeSum(read) {
+    let grams = 0;
+    for (const line of read) {
+      const index = line.dataset.recipeLine;
+      const ingredient = ingredients.find(row => row.id === document.getElementById('ingredient-' + index)?.value);
+      const amount = Number(String(document.getElementById('amount-' + index)?.value ?? '').replace(',', '.'));
+      if (!ingredient || isAdditive(ingredient) || !(amount > 0)) continue;
+      grams += ingredient.unit === 'l' ? amount * 1000 * (ingredient.density ?? 0) : amount * 1000;
+    }
+    return grams;
+  }
+  const sumRow = grams => `<div class="value-row"><span>${t.recipeFor}</span><strong id="recipe-sum">${grams > 0 ? html(fmt.preciseMass(grams)) : '—'}</strong></div>`;
+  const initialSum = old ? (() => { try { return recipeComposition(old, ingredients).mass; } catch { return 0; } })() : 0;
   function updateAmountLabel(selectInput) {
     const ingredient = ingredients.find(row => row.id === selectInput.value);
     const index = selectInput.closest('[data-recipe-line]').dataset.recipeLine;
@@ -142,7 +157,8 @@ export function recipeForm(ctx, id) {
     body:form(`${field('name', t.nameLabel, old?.name, {length:80})}<fieldset class="stack tight"><legend>${t.ingredients}</legend>
       <div class="recipe-head" aria-hidden="true"><span>${t.ingredient}</span><span>${t.amount}</span></div>
       <div class="stack tight" id="recipe-lines">${items}</div><div class="actions">
-      ${button(t.addLine, 'add-line', 'tonal', 'plus')}${button(t.createIngredient, 'new-ingredient', 'text', 'plus')}</div></fieldset>
+      ${button(t.addLine, 'add-line', 'tonal', 'plus')}${button(t.createIngredient, 'new-ingredient', 'text', 'plus')}</div>
+      ${sumRow(initialSum)}<p class="muted">${t.recipeForHelp}</p></fieldset>
       <fieldset class="card stack" id="new-ingredient" hidden><legend>${t.createIngredient}</legend>
         ${ingredientFields('new-', null)}<div class="actions">${button(t.addToRecipe, 'use-ingredient', 'tonal')}
         ${button(t.cancel, 'cancel-ingredient', 'text')}</div></fieldset>
@@ -150,6 +166,10 @@ export function recipeForm(ctx, id) {
     change(target) {
       updateIngredientFields('new-', target);
       if (target.id.startsWith('ingredient-')) updateAmountLabel(target);
+      if (target.id.startsWith('ingredient-') || target.id.startsWith('amount-')) {
+        const grams = recipeSum(lines());
+        document.getElementById('recipe-sum').textContent = grams > 0 ? fmt.preciseMass(grams) : '—';
+      }
     },
     submit() {
       const name = readName(value('name'));
@@ -204,6 +224,8 @@ export function recipeForm(ctx, id) {
       }
       if (action.startsWith('drop:')) {
         document.getElementById('ingredient-' + action.slice(5)).closest('[data-recipe-line]').remove();
+        const grams = recipeSum(lines());
+        document.getElementById('recipe-sum').textContent = grams > 0 ? fmt.preciseMass(grams) : '—';
         ctx.dirty();
       }
       if (action === 'delete') return ctx.commit(data => removeRecipe(data, id), 'feed', t.deleted);
@@ -473,6 +495,7 @@ function screenLock() {
 
 const extra = item => Boolean(item.additive || item.oil);
 const presetMasses = [50000, 100000];
+const maxPortions = 10;
 
 export function mixForm(ctx, name, id, origin) {
   const editing = name === 'batch-form';
@@ -487,7 +510,12 @@ export function mixForm(ctx, name, id, origin) {
     body:empty(t.needRecipe, link(t.addRecipe, 'recipe-form', 'tonal', 'plus'))};
   // Stara partia z olejem liczonym w masie zostaje w swoim formacie.
   const legacy = Boolean(original && original.massBasis !== 'base' && original.items.some(item => item.oil));
-  let target = editing ? null : lastBatchMass(ctx.derived.batches);
+  // Porcja = jedno mieszanie, gdy partia nie mieści się w mieszalniku na raz (np. 2 porcje po 50 kg = partia 100 kg).
+  // Na start: tak jak ostatnia partia (masa porcji i ich liczba).
+  const lastBatch = ctx.derived.batches[0];
+  let portions = editing ? 1 : Math.min(maxPortions, lastBatch?.portions ?? 1);
+  let portion = 1;
+  let target = editing ? null : Math.round(lastBatchMass(ctx.derived.batches) / portions);
   let mode = presetMasses.includes(target) ? target : 'other';
   let date = original?.date ?? ctx.today;
   let start = original?.start ?? ctx.today;
@@ -501,8 +529,27 @@ export function mixForm(ctx, name, id, origin) {
     selected = new Set();
   }
   if (!editing) scale();
-  const baseMass = () => items.filter(item => !extra(item)).reduce((sum, item) => sum + item.grams, 0);
+  // Lista pokazuje jedną porcję; partia = porcja × liczba porcji.
+  const baseMass = () => items.filter(item => !extra(item)).reduce((sum, item) => sum + item.grams, 0) * (editing ? 1 : portions);
   const shown = item => item.millilitres != null ? item.millilitres / 1000 : showAmount(item.grams, item);
+
+  function portionRow() {
+    const total = fmt.mixingQuantity(baseMass() / 1000);
+    return `<div class="stepper">${iconButton(t.portionLess, 'minus', 'portions:-1')}
+      <output id="portion-count" aria-live="polite">${html(fmt.portionCount(portions))}</output>
+      ${iconButton(t.portionMore, 'plus', 'portions:1')}</div>
+      <p class="muted" id="portion-total">${html(portions > 1 ? t.batchOfPortions(total, fmt.portionCount(portions), fmt.mass(target)) : t.batchSingle(total))}</p>`;
+  }
+
+  function checkTitle() {
+    if (editing) return t.batchContent;
+    return portions > 1 ? t.portionOf(portion, portions) : t.toPour;
+  }
+
+  function nextPortion() {
+    if (editing || portion >= portions || selected.size < items.length) return '';
+    return `<div class="next-portion">${button(t.nextPortion(portion + 1, portions), 'next-portion', 'filled', 'next')}</div>`;
+  }
 
   function chips() {
     const option = (key, label) => `<button type="button" class="chip" aria-pressed="${key === mode}" data-action="mass:${key}">${key === mode ? icon('check') : ''}${label}</button>`;
@@ -553,7 +600,10 @@ export function mixForm(ctx, name, id, origin) {
       document.getElementById('mass-chips').innerHTML = chips();
       document.getElementById('recipe-chips').innerHTML = recipeChips();
       document.getElementById('other-mass-wrap').hidden = mode !== 'other';
+      document.getElementById('portion-row').innerHTML = portionRow();
+      document.getElementById('next-portion').innerHTML = nextPortion();
     }
+    document.getElementById('check-title').textContent = checkTitle();
     document.getElementById('checklist').innerHTML = checkList();
     document.getElementById('actual-mass').textContent = fmt.mixingQuantity(baseMass() / 1000);
   }
@@ -583,17 +633,19 @@ export function mixForm(ctx, name, id, origin) {
     mount() { if (!editing) lock.start(); },
     unmount() { lock.stop(); },
     body:form(`${editing ? '' : `<fieldset><legend>${t.recipe}</legend><div class="actions" id="recipe-chips">${recipeChips()}</div></fieldset>
-      <fieldset class="stack tight"><legend>${t.mixMass}</legend><div class="actions" id="mass-chips">${chips()}</div>
+      <fieldset class="stack tight"><legend>${t.portionMass}</legend><div class="actions" id="mass-chips">${chips()}</div>
         <div id="other-mass-wrap"${mode === 'other' ? '' : ' hidden'}>${numberField('other-mass', t.otherMassField,
-          mode === 'other' ? asInput(target / 1000) : '', 'kg')}</div></fieldset>`}
-      <fieldset><legend>${editing ? t.batchContent : t.toPour}</legend>
-        <p class="muted">${t.rounded}</p><div id="checklist">${checkList()}</div></fieldset>
+          mode === 'other' ? asInput(target / 1000) : '', 'kg')}</div></fieldset>
+      <fieldset class="stack tight"><legend>${t.portionCountLabel}</legend><div id="portion-row">${portionRow()}</div></fieldset>`}
+      <fieldset><legend id="check-title">${checkTitle()}</legend>
+        <p class="muted">${t.rounded}</p><div id="checklist">${checkList()}</div><div id="next-portion">${editing ? '' : nextPortion()}</div></fieldset>
       <div class="value-row"><span>${t.mixMass}</span><strong id="actual-mass">${fmt.mixingQuantity(baseMass() / 1000)}</strong></div>
-      <div id="date-rows">${dateSection()}</div>`, editing ? t.save : t.saveBatch, editing),
+      <div id="date-rows" class="stack tight">${dateSection()}</div>`, editing ? t.save : t.saveBatch, editing),
     change(element) {
       if (element.dataset.check !== undefined) {
         if (element.checked) selected.add(Number(element.dataset.check));
         else selected.delete(Number(element.dataset.check));
+        if (!editing) document.getElementById('next-portion').innerHTML = nextPortion();
       }
       if (element.id === 'other-mass') {
         let grams;
@@ -604,6 +656,8 @@ export function mixForm(ctx, name, id, origin) {
           scale();
           document.getElementById('checklist').innerHTML = checkList();
           document.getElementById('actual-mass').textContent = fmt.mixingQuantity(baseMass() / 1000);
+          document.getElementById('portion-row').innerHTML = portionRow();
+          document.getElementById('next-portion').innerHTML = nextPortion();
         }
       }
       if (element.id === 'mixed' && element.value) {
@@ -631,19 +685,23 @@ export function mixForm(ctx, name, id, origin) {
       if (items.some(row => row.grams <= 0)) throw new FieldError('', t.needMoreMass);
       const mass = legacy ? items.reduce((sum, item) => sum + item.grams, 0) : baseMass();
       if (original?.remaining > mass) throw new FieldError('', t.leftoverTooBig);
-      if (!editing && selected.size < items.length &&
-        !await ctx.confirm(t.notAllCheckedTitle, t.notAllChecked, t.saveAnyway)) return;
+      const unfinished = !editing && (portion < portions || selected.size < items.length);
+      if (unfinished && !await ctx.confirm(t.notAllCheckedTitle,
+        portions > 1 ? t.notAllPortions(fmt.mixingQuantity(mass / 1000)) : t.notAllChecked, t.saveAnyway)) return;
+      // Zapisana partia ma składniki wszystkich porcji razem.
+      const times = editing ? 1 : portions;
       const mixItems = items.map(item => {
-        const saved = {ingredientId:item.ingredientId, name:item.name, unit:item.unit, density:item.density, grams:item.grams, price:item.price};
-        if (item.oil) Object.assign(saved, {oil:true, millilitres:item.millilitres});
-        else if (item.additive) Object.assign(saved, {additive:true}, item.millilitres != null ? {millilitres:item.millilitres} : {});
+        const saved = {ingredientId:item.ingredientId, name:item.name, unit:item.unit, density:item.density, grams:item.grams * times, price:item.price};
+        if (item.oil) Object.assign(saved, {oil:true, millilitres:item.millilitres * times});
+        else if (item.additive) Object.assign(saved, {additive:true}, item.millilitres != null ? {millilitres:item.millilitres * times} : {});
         return saved;
       });
-      const previous = ctx.derived.openStatus.filter(row => !row.batch.end).at(-1)?.batch;
+      // Pytanie o zakończenie poprzedniej partii tylko wtedy, gdy zaczęła się wcześniej niż nowa (nie przy partii z tego samego dnia).
+      const previous = ctx.derived.openStatus.filter(row => !row.batch.end && row.batch.start < begins).at(-1)?.batch;
       const saved = await ctx.commit(data => putBatch(data, original, {
         recipeId:original?.recipeId ?? recipe.id, recipeName:original?.recipeName ?? recipe.name,
         date:mixed, start:begins, end:original?.end ?? null, remaining:original?.remaining ?? null, mass, items:mixItems,
-        massBasis:legacy ? undefined : 'base'
+        massBasis:legacy ? undefined : 'base', ...(editing ? {} : {portions})
       }), parent);
       if (!saved || editing) return;
       if (previous && begins <= ctx.today && await ctx.confirm(t.previousBatch, t.finishPrevious, t.finish, t.skip)) {
@@ -682,6 +740,22 @@ export function mixForm(ctx, name, id, origin) {
         editedIndex = editedIndex === next ? null : next;
         renderMix();
         document.getElementById('adjust')?.focus();
+      }
+      if (action.startsWith('portions:')) {
+        const next = Math.max(1, Math.min(maxPortions, portions + Number(action.slice(9))));
+        if (next !== portions) {
+          portions = next;
+          portion = Math.min(portion, portions);
+          renderMix();
+          ctx.dirty();
+        }
+      }
+      if (action === 'next-portion' && portion < portions) {
+        portion += 1;
+        selected = new Set();
+        editedIndex = null;
+        renderMix();
+        document.getElementById('check-title').scrollIntoView({block:'start', behavior:'smooth'});
       }
       if (action === 'apply-quantity') applyQuantity();
       if (action === 'cancel-quantity') { editedIndex = null; renderMix(); }
@@ -1006,6 +1080,17 @@ export function settingsForm(ctx, origin) {
     return state?.last ? t.autoBackupOk(fmt.fullDate(state.last), tools.folder) : t.autoBackupNone(tools.folder);
   };
   const update = app ? tools.updateInfo() : null;
+  const sun = settings.sun ?? defaultSun;
+  const sunCard = `<section class="card stack tight"><h2>${icon('sunrise')}${t.sunCard}</h2>
+      ${switchRow('sun-on', t.sunOn, t.sunOnHelp, sun.on)}
+      <div class="stack tight" id="sun-fields"${sun.on ? '' : ' hidden'}>
+        ${field('sun-place', t.sunPlace, sun.place, {length:60})}
+        <div class="form-grid">${field('sun-lat', t.sunLat, asInput(sun.lat, 4), {mode:'decimal', length:9})}
+          ${field('sun-lon', t.sunLon, asInput(sun.lon, 4), {mode:'decimal', length:9})}</div>
+        <p class="muted">${t.sunCoordsHelp}</p>
+        ${switchRow('sun-hint', t.lightHintOn, t.lightHintHelp, sun.hint)}
+        <div id="sun-target-wrap"${sun.hint ? '' : ' hidden'}>${field('sun-target', t.sunTarget, asInput(sun.target, 1), {mode:'decimal', length:4})}</div>
+      </div></section>`;
   const notifications = app ? `<section class="card stack tight"><h2>${icon('bell')}${t.notifications}</h2>
       <p class="muted" id="notify-denied" hidden>${t.notifyDenied}</p>
       <div id="notify-allow" hidden>${button(t.notifyAllow, 'notify-allow', 'tonal')}</div>
@@ -1031,6 +1116,7 @@ export function settingsForm(ctx, origin) {
       ${priceInput('ready', t.readyPrice, settings.readyPrice === null ? null : settings.readyPrice / 100)}
       ${hasFlock ? field('laying-weeks', t.layingWeeks, asInput(settings.layingWeeks ?? defaultLayingWeeks), {mode:'numeric'}) +
         '<p class="muted">' + t.layingWeeksHelp + '</p>' : ''}
+      ${sunCard}
       ${tools ? `<section class="card stack tight"><h2>${t.theme}</h2>${themeButtons(tools.theme())}<p class="muted">${t.themeHelp}</p></section>` : ''}
       ${notifications}
       <section class="card stack tight"><h2>${t.backup}</h2>
@@ -1064,11 +1150,22 @@ export function settingsForm(ctx, origin) {
       const notify = app ? {notify:{on:checked('notify-on'), hour:Number(value('notify-hour')), mix:checked('notify-mix'),
         stock:checked('notify-stock'), hatch:checked('notify-hatch'), backup:checked('notify-backup'), eggs:checked('notify-eggs'),
         eggHour:Number(value('notify-egg-hour'))}} : {};
-      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage, ...laying, ...notify}), parent);
+      const sunOn = checked('sun-on');
+      const readCoordinate = (name, limit) => {
+        const raw = value(name).trim().replace(',', '.');
+        const negative = raw.startsWith('-');
+        return (negative ? -1 : 1) * readNumber(negative ? raw.slice(1) : raw, name, {min:0, max:limit, digits:6});
+      };
+      const sunValues = {on:sunOn, place:text('sun-place') || sun.place,
+        lat:sunOn ? readCoordinate('sun-lat', 66) : sun.lat, lon:sunOn ? readCoordinate('sun-lon', 180) : sun.lon,
+        hint:checked('sun-hint'), target:sunOn && checked('sun-hint') ? readNumber(value('sun-target'), 'sun-target', {min:8, max:18, digits:1}) : sun.target};
+      return ctx.commit(data => Object.assign(data.settings[0], {threshold, readyPrice, ...usage, ...laying, ...notify, sun:sunValues}), parent);
     },
     change(target) {
       if (target.id === 'backup-file' && target.files[0]) return ctx.importBackup(target.files[0]);
       if (target.id === 'notify-eggs') document.getElementById('egg-hour-wrap').hidden = !target.checked;
+      if (target.id === 'sun-on') document.getElementById('sun-fields').hidden = !target.checked;
+      if (target.id === 'sun-hint') document.getElementById('sun-target-wrap').hidden = !target.checked;
     },
     async action(action) {
       if (action === 'import') document.getElementById('backup-file').click();
@@ -1110,7 +1207,8 @@ export function settingsForm(ctx, origin) {
 // „egg-form/new” otwiera dzisiejszy wpis, jeśli jest; po zmianie daty zapis trafia do wybranego dnia, a nie przenosi dzisiejszego.
 export function eggForm(ctx, id = 'new', origin) {
   const from = ['start', 'flock'].includes(origin) ? origin : 'start';
-  const parent = 'eggs/' + from;
+  // Ze Startu (kafelek Jajka) wraca na Start, z zakładki Kurnik – do części Jajka.
+  const parent = from === 'start' ? 'start' : 'flock/eggs';
   const entries = ctx.derived.eggs;
   const fresh = id === 'new';
   const old = fresh ? entries.find(row => row.date === ctx.today) ?? null : get(ctx, 'eggs', id);
@@ -1123,7 +1221,7 @@ export function eggForm(ctx, id = 'new', origin) {
   const takenText = date => other(date) ? t.eggDayTaken(fmt.eggs(other(date).count)) : '';
   const date = old?.date ?? ctx.today;
   return {title:old ? t.eggs : t.enterEggs, parent, form:true,
-    body:form(`${numberField('count', t.eggsCount, asInput(old?.count, 0), t.pcs, 'numeric')}
+    body:form(`${numberField('count', t.eggsCount, asInput(old?.count, 0), '', 'numeric')}
       ${dateInput(ctx, 'date', t.date, date)}
       <p class="muted" id="egg-taken"${takenText(date) ? '' : ' hidden'}>${html(takenText(date))}</p>
       <p class="muted">${t.eggsHelp}</p>`, t.save, Boolean(old)),

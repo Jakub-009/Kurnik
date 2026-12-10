@@ -467,3 +467,41 @@ export function layingHens(cohorts, changes, date, weeks = defaultLayingWeeks) {
   }
   return total;
 }
+
+// ===== Słońce i doświetlanie =====
+// Wschód i zachód słońca (algorytm jak w bibliotece SunCalc, dokładność do ok. minuty). Bez internetu.
+// date – dzień 'RRRR-MM-DD', lat/lon w stopniach (północ i wschód dodatnie). Zwraca chwile jako Date albo null (dzień/noc polarna).
+const RAD = Math.PI / 180;
+const J1970 = 2440588;
+const J2000 = 2451545;
+const TILT = RAD * 23.4397;
+
+export function sunTimes(date, lat, lon) {
+  const julian = (Date.parse(date) + DAY / 2) / DAY - .5 + J1970;
+  const lw = RAD * -lon;
+  const phi = RAD * lat;
+  const n = Math.round(julian - J2000 - .0009 - lw / (2 * Math.PI));
+  const approx = .0009 + lw / (2 * Math.PI) + n;
+  const anomaly = RAD * (357.5291 + .98560028 * approx);
+  const center = RAD * (1.9148 * Math.sin(anomaly) + .02 * Math.sin(2 * anomaly) + .0003 * Math.sin(3 * anomaly));
+  const longitude = anomaly + center + RAD * 102.9372 + Math.PI;
+  const declination = Math.asin(Math.sin(TILT) * Math.sin(longitude));
+  const transit = (ds) => J2000 + ds + .0053 * Math.sin(anomaly) - .0069 * Math.sin(2 * longitude);
+  const noon = transit(approx);
+  const cosine = (Math.sin(RAD * -.833) - Math.sin(phi) * Math.sin(declination)) / (Math.cos(phi) * Math.cos(declination));
+  if (!(Math.abs(cosine) <= 1)) return null;
+  const set = transit(.0009 + (Math.acos(cosine) + lw) / (2 * Math.PI) + n);
+  const rise = noon - (set - noon);
+  const toDate = j => new Date((j + .5 - J1970) * DAY);
+  return {sunrise:toDate(rise), sunset:toDate(set), dayMinutes:(set - rise) * 1440};
+}
+
+// Doświetlanie rano: od (zachód − docelowa długość dnia) do wschodu. Start w dół, koniec w górę do pełnych 15 minut,
+// żeby dzień miał co najmniej tyle godzin. Null, gdy dzień jest już dość długi.
+export function morningLight(times, targetHours) {
+  if (!times || !(targetHours > 0) || times.dayMinutes >= targetHours * 60) return null;
+  const step = 15 * 60000;
+  const from = new Date(Math.floor((times.sunset.getTime() - targetHours * 3600000) / step) * step);
+  const to = new Date(Math.ceil(times.sunrise.getTime() / step) * step);
+  return {from, to};
+}

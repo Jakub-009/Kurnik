@@ -25,4 +25,4 @@ Dwie wersje z tego samego kodu: **aplikacja na Androida (APK)** – opis w [ANDR
 
 Testy obliczeń: `node --test tests/kurnik.test.js` (Node.js 22 lub nowszy). Szczegóły: katalog `specyfikacja/`.
 
-Ikony: [Lucide](https://lucide.dev) (licencja ISC, `icons/LUCIDE-LICENSE`); worek, paleta i kura narysowane w tym samym stylu. Ikona aplikacji Android: `assets/` (kurnik z wypełnioną kurą).
+Ikony: [Lucide](https://lucide.dev) (licencja ISC, `icons/LUCIDE-LICENSE`); worek, paleta i kura narysowane w tym samym stylu. Ikona aplikacji: wypełniona kura na zielonym tle (`assets/`, `icons/`, wektor w `scripts/patch-android.mjs`).

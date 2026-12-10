@@ -2,11 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageFlock, batchBaseMass, cohortCounts, feedModel, hatchRate, incubation, batchResult, cohortAge, cohortCount, dailyAverage, dailyHistory, flockCount, ingredientMass,
   cohortBirth, eggMonths, eggStats, isAdditive, layingHens, lastBatchMass, mixtureCost, purchaseNeed, recipeComposition, remainingMix, roundPurchase, savings, scaleBatch,
-  scaleRecipe, stock, supplyForecast, validCohortHistory} from '../src/calc/index.js';
+  scaleRecipe, stock, supplyForecast, validCohortHistory, sunTimes, morningLight} from '../src/calc/index.js';
 import {decodeBackup, encodeBackup} from '../src/backup.js';
 import {record} from '../src/db.js';
-import {normalizeData} from '../src/migrate.js';
-import {derive, eggPeriod, putBatch, removeBatch} from '../src/model.js';
+import {defaultSun, normalizeData} from '../src/migrate.js';
+import {derive, eggPeriod, mergeBatches, mergeCandidates, putBatch, removeBatch} from '../src/model.js';
 import {batchView, cohortView, eggsView, feed, flockView, ingredientView, movementDetail, recipeView, start, warehouse} from '../src/views.js';
 import {checkForm, eggForm, mixForm, movementForm} from '../src/forms.js';
 import * as fmt from '../ui/format.js';
@@ -21,7 +21,7 @@ const fixture = (oilKind = 'additive') => {
   const recipe = record({name:'Podstawowa', items:ingredients.map((row, i) => ({ingredientId:row.id, amount:amounts[i]})),
     current:true, notes:''});
   const data = {ingredients, recipes:[recipe], batches:[], ingredientEvents:[], cohorts:[], cohortChanges:[], eggs:[],
-    settings:[record({threshold:30, defaultDaily:3700, readyPrice:null, lastExport:today, revision:0})]};
+    settings:[record({threshold:30, defaultDaily:3700, readyPrice:null, lastExport:today, revision:0, sun:{...defaultSun}})]};
   return {data, ingredients, recipe, composition:recipeComposition(recipe, ingredients)};
 };
 const ctxOf = (data, day = today) => ({data, derived:derive(data, day), today:day, version:'test'});
@@ -110,9 +110,9 @@ test('T10 – koszt z ceną za litr i porównanie z gotową paszą (olej liczony
 
 test('T11 – wiek w pełnych miesiącach i „co najmniej”', () => {
   const cohort = {date:'2025-04-14', dateKind:'purchase', weeks:16};
-  assert.equal(fmt.age(cohortAge(cohort, today)), '1 rok 10 mies.');
-  assert.equal(fmt.age(cohortAge({...cohort, weeks:null}, today)), 'co najmniej 1 rok 7 mies.');
-  assert.equal(fmt.age(cohortAge({...cohort, dateKind:'initial', weeks:null}, today)), 'co najmniej 1 rok 7 mies.');
+  assert.equal(fmt.age(cohortAge(cohort, today)), '1 rok 10 miesięcy');
+  assert.equal(fmt.age(cohortAge({...cohort, weeks:null}, today)), 'co najmniej 1 rok 7 miesięcy');
+  assert.equal(fmt.age(cohortAge({...cohort, dateKind:'initial', weeks:null}, today)), 'co najmniej 1 rok 7 miesięcy');
 });
 
 test('T12 – receptura bez cen nie pokazuje kosztu', () => {
@@ -177,7 +177,7 @@ test('T17 – zmiana liczby: 30 szt., ubyło 1, przybyło 5 → 34 szt.', () => 
   const body = cohortView(ctxOf(data), cohort.id).body;
   assert.match(body, /padła[\s\S]*−1 kura/);
   assert.match(body, /dokupione[\s\S]*\+5 kur/);
-  assert.match(body, />34<span class="unit">szt\./);
+  assert.match(body, />34<span class="unit">sztuki/);
   assert.match(body, /href="#change\/[^"]+\/loss"[\s\S]*href="#change\/[^"]+\/add"/);
   assert.equal(validCohortHistory(cohort, [...data.cohortChanges, record({cohortId:cohort.id, type:'loss', date:today, count:35})]), false);
 });
@@ -198,7 +198,7 @@ test('T18 – migracja stada: ubytek 2, status, korekta na 25 → 25 szt., bez s
   assert.equal(cohortCount(migrated, restored.cohortChanges, today), 25);
   assert.equal(flockCount(restored.cohorts, restored.cohortChanges, today).hens, 25);
   const body = cohortView(ctxOf(restored), migrated.id).body;
-  assert.match(body, /Korekta: 25 szt\./);
+  assert.match(body, /Korekta: 25 sztuk/);
   assert.match(body, /padła/);
   assert.doesNotMatch(body, /Nioski<\/h2>|Młode|Wycofane|Status|nieśności/);
   assert.match(body, /co najmniej/);
@@ -334,8 +334,8 @@ test('Start „co dalej”: następne mieszanie, składniki poniżej progu, stad
   assert.match(screen.body, /Zapasy[\s\S]*Śruta sojowa/);
   // Tylko składniki, którym zostało mniej dni niż próg (30): pozostałe mają zapas na ponad 100 dni.
   assert.equal((screen.body.match(/class="supply-row/g) ?? []).length, 1);
-  assert.match(screen.body, /Kury[\s\S]*>30<span class="unit">szt\.[\s\S]*26 kur · 4 koguty/);
-  assert.match(screen.body, /Zużycie dziennie[\s\S]*3,6<span class="unit">kg[\s\S]*120 g na sztukę · wg Ustawień/);
+  assert.match(screen.body, /Kury[\s\S]*>30<span class="unit">sztuk[\s\S]*26 kur · 4 koguty/);
+  assert.match(screen.body, /Zużycie dziennie[\s\S]*3,6<span class="unit">kg[\s\S]*120 g na sztukę · według Ustawień/);
   assert.doesNotMatch(screen.body, /Zrób kopię/);
   data.settings[0].lastExport = '2026-09-01';
   assert.match(start(ctxOf(data, now)).body, /Zrób kopię/);
@@ -360,7 +360,7 @@ test('zużycie na ptaka: uczy się z partii, a ubytek w połowie partii zmienia 
   derived = derive(data, '2026-11-23');
   near(derived.daily, 2200);
   near(derived.active.remaining, 50000 - 5 * 3300 - 3.5 * 2200);
-  assert.match(feed(ctxOf(data, '2026-11-23')).body, /Zużycie dziennie[\s\S]*2,2<span class="unit">kg[\s\S]*20 szt\. × 110 g/);
+  assert.match(feed(ctxOf(data, '2026-11-23')).body, /Zużycie dziennie[\s\S]*2,2<span class="unit">kg[\s\S]*20 sztuk × 110 g/);
 });
 
 test('bez stada prognoza liczy kg dziennie, dziś jako pół dnia; rocznik z późniejszą datą nie zeruje przeszłości', () => {
@@ -372,7 +372,7 @@ test('bez stada prognoza liczy kg dziennie, dziś jako pół dnia; rocznik z pó
   near(derived.active.remaining, 50000 - 8.5 * 3700);
   const body = feed(ctxOf(data, '2026-11-23')).body;
   assert.match(body, /W użyciu · P[\s\S]*19<span class="unit">kg<\/span><span class="of">z 50 kg[\s\S]*<b>9\.<\/b> dzień karmienia/);
-  assert.match(body, /3,7<span class="unit">kg[\s\S]*wg Ustawień/);
+  assert.match(body, /3,7<span class="unit">kg[\s\S]*według Ustawień/);
   assert.doesNotMatch(body, /około|ok\./);
   data.cohorts.push(record({name:'Kury', date:'2026-11-23', dateKind:'purchase', weeks:null, hens:25, roosters:0, rearing:null, mark:'', notes:''}));
   derived = derive(data, '2026-11-23');
@@ -407,7 +407,7 @@ test('ekran składnika: 22,5 kg po zużyciu 2,5 kg z 25 kg, „Ile dokupić” i
   const page = ingredientView(ctx, ingredient.id);
   // Stan zawsze dokładny – bez zaokrąglania do pełnych kg.
   assert.match(page.body, /Stan[\s\S]*22,5<span class="unit">kg/);
-  assert.match(page.body, /Potrzeba na 2 mies\.[\s\S]*kg/);
+  assert.match(page.body, /Potrzeba na 2 miesiące[\s\S]*kg/);
   assert.match(page.body, /Zakup[\s\S]*2,00\szł\/kg · Dostawa[\s\S]*\+25 kg/);
   assert.match(page.body, /Zużyte w partii[\s\S]*−2,5 kg/);
   assert.ok(page.body.includes('#movement-detail/' + usage.id));
@@ -464,7 +464,7 @@ test('rocznik z kurami i kogutami razem: 8 kur i 2 koguty, ubył 1 kogut', () =>
   assert.deepEqual(cohortCounts(cohort, data.cohortChanges, today), {hens:8, roosters:1, young:0});
   assert.equal(flockCount(data.cohorts, data.cohortChanges, today).total, 9);
   const body = flockView(ctxOf(data)).body;
-  assert.match(body, /W kurniku[\s\S]*9<span class="unit">szt\.[\s\S]*<b>8<\/b> kur[\s\S]*<b>1<\/b> kogut/);
+  assert.match(body, /W kurniku[\s\S]*9<span class="unit">sztuk[\s\S]*<b>8<\/b> kur[\s\S]*<b>1<\/b> kogut/);
   assert.match(body, /Zakup 2026[\s\S]*8 kur · 1 kogut/);
   assert.doesNotMatch(body, /ptak|Stado/);
   assert.equal(validCohortHistory(cohort, [...data.cohortChanges,
@@ -496,7 +496,7 @@ test('klucie → pisklęta → mieszanka od wybranego dnia → przeniesienie do 
   hatch.rearing.feedFrom = '2026-06-15';
   model = feedModel({batches:data.batches, cohorts:data.cohorts, changes:data.cohortChanges, settings:data.settings[0], today:'2026-06-20'});
   assert.equal(model.birds, 30);
-  assert.match(cohortView(ctxOf(data, '2026-06-20'), hatch.id).body, /10<span class="unit">szt\.[\s\S]*<b>8<\/b> tyg\.[\s\S]*mieszanka od <b>15\.06<\/b>[\s\S]*12 z 20 jaj \(60%\)/);
+  assert.match(cohortView(ctxOf(data, '2026-06-20'), hatch.id).body, /10<span class="unit">sztuk[\s\S]*<b>8<\/b> tygodni[\s\S]*mieszanka od <b>15\.06<\/b>[\s\S]*12 z 20 jaj \(60%\)/);
   // Przeniesienie 20.08: 6 kur i 4 koguty.
   Object.assign(hatch, {joined:'2026-08-20', hens:6, roosters:4});
   assert.equal(validCohortHistory(hatch, data.cohortChanges), true);
@@ -505,7 +505,7 @@ test('klucie → pisklęta → mieszanka od wybranego dnia → przeniesienie do 
   assert.equal(flockCount(data.cohorts, data.cohortChanges, '2026-08-25').total, 30);
   assert.equal(derive(data, '2026-08-25').rearing.length, 0);
   const body = cohortView(ctxOf(data, '2026-08-25'), hatch.id).body;
-  assert.match(body, /W roczniku[\s\S]*10<span class="unit">szt\.[\s\S]*<b>6<\/b> kur[\s\S]*<b>4<\/b> koguty[\s\S]*w kurniku od 20\.08 · 12 z 20 jaj/);
+  assert.match(body, /W roczniku[\s\S]*10<span class="unit">sztuk[\s\S]*<b>6<\/b> kur[\s\S]*<b>4<\/b> koguty[\s\S]*w kurniku od 20\.08 · 12 z 20 jaj/);
   const restored = decodeBackup(encodeBackup(data, today));
   assert.deepEqual(restored.cohorts, data.cohorts);
   assert.equal(JSON.parse(encodeBackup(data, today)).version, 6);
@@ -617,7 +617,7 @@ test('jajka: liczone tylko wpisane dni, nieśność na kury bez kogutów, miesza
   const body = eggsView(ctx, 'start').body;
   assert.match(body, /Nieśność/);
   assert.match(body, /Listopad 2026/);
-  assert.match(body, /Mieszanka na 1 jajo/);
+  assert.match(body, /Koszt mieszanki na 1 jajo/);
   const form = eggForm(ctx, 'new', 'start');
   assert.match(form.body, /value="8"/);
   assert.match(form.body, /Usuń/);
@@ -661,7 +661,7 @@ test('nioski: młode kury liczą się od progu wieku z Ustawień, dorosłe bez w
   const derived = derive(data, '2026-10-10');
   near(eggPeriod(data, derived, '2026-09-20', '2026-09-20').rate, .65);
   near(eggPeriod(data, derived, '2026-10-05', '2026-10-05').rate, .5);
-  assert.match(eggsView({...ctxOf(data, '2026-10-10')}, 'flock').body, /średnio 23 kury od 22 tyg\./);
+  assert.match(eggsView({...ctxOf(data, '2026-10-10')}, 'flock').body, /średnio 23 kury w wieku od 22 tygodni/);
   // Kopia z progiem.
   assert.equal(decodeBackup(encodeBackup(data, today)).settings[0].layingWeeks, 22);
 });
@@ -721,7 +721,7 @@ test('ile zostało: stan partii liczy się od wpisu, a zużycie na sztukę uczy 
   assert.match(batchView(ctx, batch.id).body, /Ile zostało\?/);
   assert.match(feed(ctx).body, /check\//);
   const form = checkForm(ctx, batch.id, 'batch');
-  assert.match(form.body, /Według Kurnika/);
+  assert.match(form.body, /Wyliczony stan/);
   assert.match(form.body, /value="80"/);
 });
 
@@ -836,4 +836,75 @@ test('2.0 – podsumowanie roku: zmieszano, koszt, zakupy, jajka, kury', () => {
   const previous = yearSummary(data, derive(data, now), 2025, now);
   assert.equal(previous.batches, 1);
   assert.equal(previous.added, 22);
+});
+
+// ───────────── 2.1 ─────────────
+const batchOf = (data, composition, {date, start = date, mass}) => putBatch(data, null, {recipeId:data.recipes[0].id,
+  recipeName:'Podstawowa', date, start, end:null, remaining:null, mass, massBasis:'base',
+  items:scaleBatch(composition, mass).map(({additive, oil, position, share, amount, free, ...item}) => ({...item, ...(additive ? {additive} : {})}))});
+
+test('2.1 – dwie partie po 50 kg z tego samego dnia: jedna w użyciu, druga w kolejce, karta pokazuje razem', () => {
+  const {data, composition} = fixture();
+  data.cohorts.push(record({name:'Stado', hens:31, roosters:5, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null}));
+  data.settings[0].defaultPerBird = 111;
+  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
+  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
+  const derived = derive(data, '2026-12-10');
+  assert.deepEqual(derived.openStatus.map(row => Boolean(row.queued)), [false, true]);
+  near(derived.openMass, 100000);
+  near(derived.mixed, 100000 - 111 * 36 * .5, 1);
+  const feedBody = feed(ctxOf(data, '2026-12-10')).body;
+  assert.match(feedBody, /98<span class="unit">kg<\/span><span class="of">z 100 kg/);
+  assert.match(feedBody, /w kolejce: 1 partia, 50 kg/);
+  assert.match(feedBody, /tag">w użyciu[\s\S]*tag">w kolejce/);
+  assert.match(start(ctxOf(data, '2026-12-10')).body, /zostało <b>98 kg<\/b>[\s\S]*w kolejce: 1 partia, 50 kg/);
+});
+
+test('2.1 – łączenie partii: jedna partia 100 kg, 2 porcje, magazyn bez zmian', () => {
+  const {data, composition, ingredients} = fixture();
+  const first = batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
+  const second = batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
+  first.createdAt = '2026-12-09T10:00:00.000Z';
+  second.createdAt = '2026-12-09T11:00:00.000Z';
+  const before = ingredients.map(row => stock(data.ingredientEvents, row.id));
+  assert.equal(mergeCandidates(data, first, '2026-12-10').length, 1);
+  assert.match(batchView(ctxOf(data, '2026-12-10'), first.id).body, /Połącz z partią z 09\.12 \(50 kg\)/);
+  mergeBatches(data, second.id, first.id);
+  const left = data.batches.filter(row => !row.deleted);
+  assert.equal(left.length, 1);
+  assert.equal(left[0].id, first.id);
+  assert.equal(left[0].mass, 100000);
+  assert.equal(left[0].portions, 2);
+  assert.deepEqual(ingredients.map(row => stock(data.ingredientEvents, row.id)), before);
+  assert.equal(mergeCandidates(data, left[0], '2026-12-10').length, 0);
+  // Następne mieszanie proponuje 2 porcje po 50 kg.
+  const body = mixForm(ctxOf(data, '2026-12-10'), 'mix').body;
+  assert.match(body, /aria-pressed="true" data-action="mass:50000"/);
+  assert.match(body, /2 porcje/);
+  assert.match(body, /Partia: 100 kg \(2 porcje po 50 kg\)/);
+});
+
+test('2.1 – wschód i zachód słońca w Kępnie, doświetlanie do 14 h', () => {
+  const times = sunTimes('2026-12-10', 51.2786, 17.9897);
+  const local = date => date.toLocaleTimeString('pl-PL', {timeZone:'Europe/Warsaw', hour:'numeric', minute:'2-digit'});
+  // Wzorzec (inny algorytm): 7:41 i 15:39. Dopuszczamy kilka minut różnicy.
+  const minutes = text => text.split(':').reduce((h, m) => h * 60 + Number(m));
+  assert.ok(Math.abs(minutes(local(times.sunrise)) - (7 * 60 + 41)) <= 3);
+  assert.ok(Math.abs(minutes(local(times.sunset)) - (15 * 60 + 39)) <= 3);
+  const light = morningLight(times, 14);
+  assert.equal(local(light.from), '1:30');
+  assert.equal(local(light.to), '7:45');
+  assert.equal(morningLight(sunTimes('2026-06-21', 51.2786, 17.9897), 14), null);
+  assert.equal(fmt.duration(478), '7 h 58 min');
+});
+
+test('2.1 – jajka w pełnych sztukach; kafelek otwiera wpis dzisiejszych jaj', () => {
+  const {data} = fixture();
+  data.cohorts.push(record({name:'Stado', hens:31, roosters:5, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null}));
+  data.eggs.push(record({date:'2026-11-20', count:10}), record({date:'2026-11-21', count:11}), record({date:'2026-11-22', count:12}),
+    record({date:'2026-11-19', count:11}), record({date:'2026-11-18', count:10}));
+  const body = start(ctxOf(data)).body;
+  assert.match(body, /href="#egg-form\/[^"]+\/start"[\s\S]*Jajka dziennie[\s\S]*>11<\/span>[\s\S]*dziś: 12 ✓/);
+  assert.doesNotMatch(body, /10,8/);
+  assert.match(eggsView(ctxOf(data), 'flock', true).body, /role="tablist"/);
 });

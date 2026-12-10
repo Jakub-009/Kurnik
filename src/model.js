@@ -44,6 +44,34 @@ export function putBatch(data, old, values) {
   return batch;
 }
 
+// Partie do połączenia z daną: ta sama receptura i ten sam początek karmienia, obie niezakończone, bez „Ile zostało?”,
+// zapisane w obecnym formacie (masa bez dodatków). Np. dwie porcje po 50 kg zapisane jako osobne partie.
+export function mergeCandidates(data, batch, today) {
+  const fits = row => !isFinished(row, today) && !row.end && !row.check && row.massBasis === 'base';
+  if (!fits(batch)) return [];
+  return live(data.batches).filter(row => row.id !== batch.id && fits(row) &&
+    row.recipeId === batch.recipeId && row.start === batch.start);
+}
+
+// Łączy dwie partie w jedną (starszą). Pozycje tego samego składnika się sumują, magazyn zmienia się tylko
+// o tyle, o ile różniły się zapisy (suma zużycia zostaje ta sama).
+export function mergeBatches(data, keepId, otherId) {
+  const [keep, other] = [find(data, 'batches', keepId), find(data, 'batches', otherId)]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items = structuredClone(keep.items);
+  for (const item of other.items) {
+    const same = items.find(row => row.ingredientId === item.ingredientId);
+    if (!same) { items.push(structuredClone(item)); continue; }
+    same.grams += item.grams;
+    if (same.millilitres != null || item.millilitres != null) same.millilitres = (same.millilitres ?? 0) + (item.millilitres ?? 0);
+    if (!same.price && item.price) same.price = item.price;
+  }
+  const portions = (keep.portions ?? 1) + (other.portions ?? 1);
+  removeBatch(data, other.id);
+  return putBatch(data, keep, {date:keep.date < other.date ? keep.date : other.date, mass:keep.mass + other.mass, items, portions,
+    massBasis:'base'});
+}
+
 export function removeBatch(data, id) {
   remove(data, 'batches', id);
   for (const event of live(data.ingredientEvents)) {
@@ -88,8 +116,11 @@ export function derive(data, today) {
     return {batch, elapsed:Math.max(0, now - dayNumber(batch.start)), used, remaining:mass - used, endsAt};
   });
   const active = openStatus.find(row => row.remaining > 0) ?? openStatus.at(-1);
+  // Partia w kolejce: otwarta, ale kury jeszcze z niej nie jedzą (czeka, aż skończy się wcześniejsza).
+  for (const row of openStatus) row.queued = row !== active && row.used < 1 && openStatus.indexOf(row) > openStatus.indexOf(active);
   const runsOutAt = openStatus.length ? openStatus.at(-1).endsAt : null;
   const mixed = openStatus.reduce((sum, row) => sum + row.remaining, 0);
+  const openMass = openStatus.reduce((sum, row) => sum + batchBaseMass(row.batch), 0);
   const received = new Set(live(data.ingredientEvents)
     .filter(row => ['addition','purchase','correction'].includes(row.type)).map(row => row.ingredientId));
   const rates = new Map([...(composition?.items ?? []), ...(composition?.additives ?? [])]
@@ -106,7 +137,7 @@ export function derive(data, today) {
   const cohorts = live(data.cohorts).filter(row => cohortStage(row) === 'flock');
   const rearing = live(data.cohorts).filter(row => cohortStage(row) !== 'flock');
   const eggs = live(data.eggs ?? []).sort(latestFirst);
-  return {rearing, settings, ingredients, recipes, batches, current, composition, daily, model, active, openStatus, mixed,
+  return {rearing, settings, ingredients, recipes, batches, current, composition, daily, model, active, openStatus, mixed, openMass,
     runsOutAt, stocks, flock, cohorts, eggs};
 }
 
