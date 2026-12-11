@@ -1,7 +1,8 @@
 // Wszystkie teksty widoczne w Kurniku. Ekrany biorą je tylko stąd.
 // Zasady: krótko i zwyczajnie; najpierw co się stało, potem co zrobić; ta sama rzecz zawsze tak samo nazwana.
 // Bez „ja” aplikacji („Kurnik policzy”, „według Kurnika”). Pełne nazwy, bez skrótów słów („szt.”, „tyg.”, „wg”) –
-// zostają tylko jednostki (kg, g, l, h, min, zł). Etykieta mówi, czego dotyczy liczba.
+// zostają tylko jednostki (kg, g, l, zł) i godz./min przy czasie. Etykieta mówi, czego dotyczy liczba.
+// Kafelki na Starcie: tylko nazwa i liczba.
 
 export const t = {
   appName: 'Kurnik',
@@ -73,12 +74,12 @@ export const t = {
   stocksUnknown: 'Nie wszystkie stany są wpisane',
   enterShort: 'Wpisz',
   toStock: 'Magazyn',
-  dailyTile: 'Zużycie dziennie',
+  dailyTile: 'Średnie dzienne zużycie mieszanki',
   perBirdShort: grams => grams + ' g na sztukę',
-  birdsTile: 'Kury',
+  birdsTile: 'Liczba kur',
   fromSettingsShort: 'według Ustawień',
   addBirdsShort: 'Dodaj rocznik',
-  monthCost: 'Koszt mieszanki na miesiąc',
+  monthCost: 'Szacowany koszt mieszanki na miesiąc',
   fromPrices: 'według cen składników',
   supplies: 'Zapasy na wyczerpaniu',
   toHatch: 'do klucia',
@@ -360,8 +361,11 @@ export const t = {
   dayN: n => 'dzień ' + n,
   of: mass => 'z ' + mass,
   mixedShort: date => 'zmieszana ' + date,
+  remainingMix: 'Pozostała mieszanka',
+  recipeIs: name => 'Receptura: ' + name,
+  batchPrepared: date => 'partia przygotowana ' + date,
   fromDate: date => 'od ' + date,
-  lasts100: '100 kg starcza na',
+  lasts100: '100 kg wystarczy na',
   atCurrentUse: 'przy obecnym zużyciu',
   basisShort: (count, grams) => count + ' × ' + grams + ' g',
   newFemale: 'Nowa',
@@ -419,11 +423,12 @@ export const t = {
   enterEggs: 'Wpisz jajka',
   enterTodayEggs: 'Wpisz dzisiejsze',
   last30: 'Ostatnie 30 dni',
-  eggsPerDay: 'Jajka dziennie',
-  eggsPerDay30: 'Jajka dziennie · średnia z 30 dni',
-  average30: 'średnia z 30 dni',
-  eggsToday: count => 'dziś: ' + count + ' ✓',
-  eggsTodayNone: 'dziś: wpisz',
+  eggsPerDayStart: 'Średnia liczba jaj dziennie',
+  eggsPerDay30: 'Średnia liczba jaj dziennie · 30 dni',
+  enterTodayEggs: 'Wpisz dzisiejsze jajka',
+  editTodayEggs: 'Edytuj dzisiejsze jajka',
+  feedPerBird: 'Pasza na sztukę dziennie',
+  layers: 'Nioski',
   last30Short: 'ostatnie 30 dni',
   daysEntered: n => 'wpisane dni: ' + n,
   layRate: 'Nieśność',
@@ -467,8 +472,11 @@ export const t = {
   // Słońce i doświetlanie
   sunrise: 'Wschód',
   sunset: 'Zachód',
-  dayLength: 'Dzień',
-  lightHint: (from, to, hours) => 'Doświetlanie ' + from + '–' + to + ', aby dzień miał ' + hours + ' h',
+  dayLength: 'Długość dnia:',
+  lightTile: 'Doświetlanie',
+  lightFor: hours => 'aby dzień miał ' + hours + ' godz.',
+  lightNotNeeded: 'niepotrzebne',
+  lightLongDay: now => 'dzień ma ' + now,
   sunCard: 'Słońce i doświetlanie',
   sunOn: 'Wschód i zachód słońca na Starcie',
   sunOnHelp: 'Liczone w telefonie, bez internetu.',

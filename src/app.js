@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '2.1.0';
+const version = '2.1.1';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -78,6 +78,13 @@ function render(focus = true, resetScroll = true) {
     data, derived:derive(data,displayedDate), today:displayedDate, version,
     commit, confirm, go, done:complete, setCurrent, importBackup, exportBackup, notify,
     dirty:(value = true) => { dirty = value; },
+    // Zmiana adresu w obrębie jednego ekranu (części zakładki Kurnik) – bez rysowania i bez kroku w historii.
+    route:() => route,
+    setRoute:target => {
+      if (target === route) return;
+      route = target;
+      history.replaceState({...history.state, route}, '', '#' + route);
+    },
     native:nativeTools
   };
   screen?.unmount?.();

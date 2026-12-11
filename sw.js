@@ -1,4 +1,4 @@
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const CACHE_PREFIX = 'kurnik:' + self.registration.scope + ':';
 const CACHE = CACHE_PREFIX + VERSION;
 const SHELL = [

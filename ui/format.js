@@ -52,9 +52,10 @@ export const fullDate = value => dateFormats.full.format(new Date(value));
 export const listDate = (value, today) => (value.slice(0, 4) === today.slice(0, 4)
   ? dateFormats.short : dateFormats.full).format(new Date(value));
 
-// Data z nazwą miesiąca: „17 grudnia”, z rokiem tylko gdy inny niż bieżący.
-export const shortDate = (value, today) => (value.slice(0, 4) === today.slice(0, 4)
-  ? dateFormats.day : dateFormats.dayYear).format(new Date(value));
+// Data z nazwą miesiąca: „17 grudnia”.
+// Rok tylko wtedy, gdy inny niż bieżący i data jest dalej niż 60 dni (np. „4 stycznia” w grudniu bez roku).
+export const shortDate = (value, today) => (value.slice(0, 4) === today.slice(0, 4) ||
+  Math.abs(Date.parse(value) - Date.parse(today)) <= 60 * 86400000 ? dateFormats.day : dateFormats.dayYear).format(new Date(value));
 
 export function counted(value, forms) {
   const integer = Math.round(value);
@@ -88,11 +89,11 @@ export const monthYear = value => dateFormats.month.format(new Date(value));
 // Godzina w strefie telefonu: „7:41”.
 const timeFormat = new Intl.DateTimeFormat(locale, {hour:'numeric', minute:'2-digit'});
 export const time = date => timeFormat.format(date);
-// Długość: „7 h 58 min”.
+// Długość: „7 godz. 58 min”.
 export function duration(minutes) {
   const total = Math.round(minutes);
   const hours = Math.floor(total / 60);
-  return hours + ' h' + (total % 60 ? ' ' + (total % 60) + ' min' : '');
+  return hours + ' godz.' + (total % 60 ? ' ' + (total % 60) + ' min' : '');
 }
 // Pierwsza litera wielka: „Czwartek, 10 grudnia”.
 export const capital = text => text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);

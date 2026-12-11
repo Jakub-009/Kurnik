@@ -307,3 +307,22 @@ button, input, select, textarea { font-family: inherit; }
 .field input[type="date"] { width: 100%; max-width: 100%; }
 #mix-dates { grid-template-columns: 1fr; }
 #date-rows { gap: 8px; }
+
+/* 2.1.1: karta główna nie może poszerzyć strony; boczne dane schodzą pod liczbę, gdy brakuje miejsca */
+.hero, .tile, .coop-page { min-width: 0; }
+.hero-top { flex-wrap: wrap; row-gap: 4px; }
+.hero-side { margin-left: auto; white-space: normal; }
+.hero-side > span { white-space: nowrap; }
+.page { overflow-x: clip; }
+.hero-action .button { width: 100%; min-height: 52px; border-radius: 14px; font-size: 1rem; font-weight: 700; }
+.sun p { margin: 0; }
+/* Kurnik: Kury i Jajka obok siebie, przesuwane palcem z dociąganiem do strony */
+.coop-pages { display: flex; align-items: flex-start; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(-1 * var(--screen-padding)); }
+.coop-pages::-webkit-scrollbar { display: none; }
+.coop-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; padding: 4px var(--screen-padding) 8px; box-sizing: border-box; }
+@media (max-width: 359px) {
+  .coop-pages { margin-inline: -12px; }
+  .coop-page { padding-inline: 12px; }
+}
+.sun b { color: var(--ink); font-weight: 700; }
