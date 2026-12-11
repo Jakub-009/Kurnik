@@ -849,8 +849,9 @@ test('2.1 – dwie partie po 50 kg z tego samego dnia: jedna w użyciu, druga w 
   const {data, composition} = fixture();
   data.cohorts.push(record({name:'Stado', hens:31, roosters:5, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null}));
   data.settings[0].defaultPerBird = 111;
-  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
-  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000});
+  // Stałe czasy zapisu: kolejność nie może zależeć od tego, czy obie partie zapisały się w tej samej milisekundzie.
+  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000}).createdAt = '2026-12-09T10:00:00.000Z';
+  batchOf(data, composition, {date:'2026-12-09', start:'2026-12-10', mass:50000}).createdAt = '2026-12-09T11:00:00.000Z';
   const derived = derive(data, '2026-12-10');
   assert.deepEqual(derived.openStatus.map(row => Boolean(row.queued)), [false, true]);
   near(derived.openMass, 100000);
@@ -858,7 +859,8 @@ test('2.1 – dwie partie po 50 kg z tego samego dnia: jedna w użyciu, druga w 
   const feedBody = feed(ctxOf(data, '2026-12-10')).body;
   assert.match(feedBody, /98<span class="unit">kg<\/span><span class="of">z 100 kg/);
   assert.match(feedBody, /w kolejce: 1 partia, 50 kg/);
-  assert.match(feedBody, /tag">w użyciu[\s\S]*tag">w kolejce/);
+  // Lista partii: najnowsza na górze, więc partia w kolejce (zapisana później) jest nad tą w użyciu.
+  assert.match(feedBody, /tag">w kolejce[\s\S]*tag">w użyciu/);
   assert.match(start(ctxOf(data, '2026-12-10')).body, /zostało <b>98 kg<\/b>[\s\S]*w kolejce: 1 partia, 50 kg/);
 });
 
