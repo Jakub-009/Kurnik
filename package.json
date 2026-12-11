@@ -1,6 +1,6 @@
 {
   "name": "kurnik",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "Kurnik – mieszanka, magazyn składników, kury i jajka (PWA + aplikacja Android)",
   "type": "module",

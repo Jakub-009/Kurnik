@@ -58,13 +58,13 @@ writeFileSync(`${drawable}/ic_stat_kurnik.xml`, `<?xml version="1.0" encoding="u
 </vector>
 `);
 
-// Ikona aplikacji: wektor zamiast obrazków z capacitor-assets (te są małe i rozmyte). Jedna duża, wypełniona kura
-// na zielonym tle. Mieści się w kole o średnicy 66 dp (bezpieczna strefa), więc maska telefonu niczego nie ucina.
+// Ikona aplikacji: wektor zamiast obrazków z capacitor-assets (te są małe i rozmyte). Jedna wypełniona kura na zielonym
+// tle, z marginesem wewnątrz bezpiecznej strefy (koło 66 dp), żeby nie wyglądała na ściśniętą w masce telefonu.
 writeFileSync(`${drawable}/ic_kurnik_foreground.xml`, `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="19.2" android:translateY="20.65" android:scaleX="2.9" android:scaleY="2.9">
+    <group android:translateX="24.36" android:translateY="25.82" android:scaleX="2.45" android:scaleY="2.45">
         <path android:fillColor="#FFDEA6" android:strokeColor="#FFDEA6" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5 8.5c-1 4 .5 8 4.5 9.5 3.5 1.2 7-.5 8.5-3.5 1-2 1-5 .5-9l-4 3.5c-1.5 1-3 .5-4-1V6.5a3 3 0 0 0-5.5-1.5Z"/>
         <path android:fillColor="#FFDEA6" android:strokeColor="#FFDEA6" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5 6 4 7.5l2.5.5Z"/>
         <path android:fillColor="#00000000" android:strokeColor="#FFDEA6" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.5 3.5l1-1.5 1 1.5 1-1.5"/>

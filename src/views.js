@@ -574,10 +574,16 @@ const coopRoutes = ['flock', 'flock/eggs'];
 
 export function coopView(ctx, part) {
   let index = part === 'eggs' ? 1 : 0;
-  let pages, frame = 0;
+  let pages, frame = 0, observer;
+  // Wysokość przewijania = wysokość widocznej części (krótsze Kury nie mają pustego miejsca na wysokość Jajek).
+  const fit = () => {
+    const page = pages?.children[index];
+    if (page) pages.style.height = page.offsetHeight + 'px';
+  };
   const select = next => {
     if (next === index && ctx.route() === coopRoutes[next]) return;
     index = next;
+    fit();
     for (const [i, tab] of document.querySelectorAll('.segment-tabs [role="tab"]').entries()) tab.setAttribute('aria-selected', String(i === index));
     for (const [i, page] of pages.querySelectorAll('.coop-page').entries()) page.inert = i !== index;
     ctx.setRoute(coopRoutes[index]);
@@ -597,9 +603,14 @@ export function coopView(ctx, part) {
     mount() {
       pages = document.getElementById('coop-pages');
       pages.scrollLeft = index * pages.clientWidth;
+      fit();
       pages.addEventListener('scroll', onScroll, {passive:true});
+      if (typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(fit);
+        for (const page of pages.children) observer.observe(page);
+      }
     },
-    unmount() { cancelAnimationFrame(frame); pages?.removeEventListener('scroll', onScroll); },
+    unmount() { cancelAnimationFrame(frame); observer?.disconnect(); pages?.removeEventListener('scroll', onScroll); },
     action(action) {
       if (!action.startsWith('part:')) return;
       const next = Number(action.slice(5));

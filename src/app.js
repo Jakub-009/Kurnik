@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '2.1.1';
+const version = '2.1.2';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
