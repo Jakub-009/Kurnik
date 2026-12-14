@@ -24,15 +24,17 @@ export function notifyConfig(settings) {
 const HORIZON = 60; // dni do przodu
 const BACKUP_EVERY = 30;
 
-// prio: mniejsze = ważniejsze. Decyduje o kolejności linijek i o tym, co otworzy dotknięcie.
+// prio: mniejsze = ważniejsze. Najważniejsza sprawa daje tytuł powiadomienia i to, co otworzy dotknięcie;
+// pozostałe sprawy tego dnia idą jako kolejne linie treści („tytuł. treść”).
 export function reminderPlan(data, derived, today, config = notifyConfig(data.settings[0])) {
   const days = new Map();
   const last = addDays(today, HORIZON);
-  const add = (date, line, prio, route) => {
+  const add = (date, message, prio, route) => {
     if (!date || date < today || date > last) return;
     if (!days.has(date)) days.set(date, []);
     const items = days.get(date);
-    if (!items.some(item => item.line === line)) items.push({line, prio, route});
+    const line = message.title + '. ' + message.body;
+    if (!items.some(item => item.line === line)) items.push({...message, line, prio, route});
   };
 
   if (config.mix && derived.active && derived.runsOutAt != null && Number.isFinite(derived.runsOutAt)) {
@@ -69,18 +71,20 @@ export function reminderPlan(data, derived, today, config = notifyConfig(data.se
     const base = settings.lastExport ?? settings.createdAt.slice(0, 10);
     const passed = Math.max(0, daysBetween(base, today));
     let step = Math.max(1, Math.floor(passed / BACKUP_EVERY));
-    const line = t.remindBackup(settings.lastExport ? fmt.shortDate(settings.lastExport, today) : '');
+    const message = t.remindBackup(settings.lastExport ? fmt.shortDate(settings.lastExport, today) : '');
     for (let found = 0; found < 2 && step < 100; step += 1) {
       const date = addDays(base, step * BACKUP_EVERY);
       if (date < today) continue;
-      add(date, line, 6, 'settings/start');
+      add(date, message, 6, 'settings/start');
       found += 1;
     }
   }
 
   const main = [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, items]) => {
     const sorted = items.slice().sort((a, b) => a.prio - b.prio);
-    return {date, lines:sorted.map(item => item.line), route:sorted[0].route};
+    const [top, ...rest] = sorted;
+    return {date, title:top.title, body:[top.body, ...rest.map(item => item.line)].join('\n'),
+      lines:sorted.map(item => item.line), route:top.route};
   });
 
   // Jajka: kolejne dni bez wpisu (dzisiejszy odpada, gdy już wpisany).

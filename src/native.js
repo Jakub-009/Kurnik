@@ -188,7 +188,7 @@ let channelReady = false;
 async function ensureChannel(notifications) {
   if (channelReady) return;
   try {
-    await notifications.createChannel({id:CHANNEL, name:t.notifications, description:t.notifyHelp, importance:4, visibility:1});
+    await notifications.createChannel({id:CHANNEL, name:t.notifications, description:t.notifyChannel, importance:4, visibility:1});
   } catch { /* kanał domyślny też zadziała */ }
   channelReady = true;
 }
@@ -199,7 +199,7 @@ const at = (date, hour) => {
 };
 const idOf = (date, offset) => Number(date.replace(/-/g, '')) * 10 + offset;
 
-// plan z reminders.js: {main:[{date, lines, route}], eggs:[date]}
+// plan z reminders.js: {main:[{date, title, body, route}], eggs:[date]}
 export async function schedule(plan, config) {
   const notifications = plugin('LocalNotifications');
   if (!isNative() || !notifications) return;
@@ -212,13 +212,13 @@ export async function schedule(plan, config) {
   for (const day of plan.main) {
     const when = at(day.date, config.hour);
     if (when <= now) continue;
-    list.push({id:idOf(day.date, 0), title:t.remindTitle(day.lines.length), body:day.lines.join('\n'), largeBody:day.lines.join('\n'),
+    list.push({id:idOf(day.date, 0), title:day.title, body:day.body, largeBody:day.body,
       extra:{route:day.route}, schedule:{at:when, allowWhileIdle:true}});
   }
   for (const date of plan.eggs) {
     const when = at(date, config.eggHour);
     if (when <= now) continue;
-    list.push({id:idOf(date, 1), title:t.appName, body:t.remindEggs, extra:{route:'egg-form/new/start'}, schedule:{at:when, allowWhileIdle:true}});
+    list.push({id:idOf(date, 1), title:t.remindEggs.title, body:t.remindEggs.body, extra:{route:'egg-form/new/start'}, schedule:{at:when, allowWhileIdle:true}});
   }
   if (!list.length) return;
   await notifications.schedule({notifications:list.slice(0, 60).map(row => ({...row, ...ICON, channelId:CHANNEL, isExactNotification:false}))});
@@ -228,7 +228,7 @@ export async function testNotification() {
   const notifications = plugin('LocalNotifications');
   if (!notifications) return;
   await ensureChannel(notifications);
-  await notifications.schedule({notifications:[{id:1, title:t.appName, body:t.remindTest, channelId:CHANNEL, ...ICON,
+  await notifications.schedule({notifications:[{id:1, title:t.remindTest.title, body:t.remindTest.body, channelId:CHANNEL, ...ICON,
     isExactNotification:false, extra:{route:'settings/start'}}]});
 }
 

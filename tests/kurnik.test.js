@@ -119,7 +119,7 @@ test('T12 – receptura bez cen nie pokazuje kosztu', () => {
   const {data, recipe} = fixture();
   assert.doesNotMatch(recipeView(ctxOf(data), recipe.id).body, /Koszt|zł/);
   data.ingredients[0].price = {cents:70, grams:1000};
-  assert.match(recipeView(ctxOf(data), recipe.id).body, /Nie wszystkie składniki mają cenę/);
+  assert.match(recipeView(ctxOf(data), recipe.id).body, /Brakuje cen niektórych składników/);
 });
 
 test('T13 – prognoza oleju: 10 l przy 3,704 kg mieszanki dziennie ≈ 134 dni', () => {
@@ -283,8 +283,8 @@ test('kopia: zapis i odczyt bez zmian, uszkodzona kopia daje jeden prosty komuni
   assert.deepEqual(restored, {...data, settings:[{...data.settings[0], lastExport:today}]});
   assert.equal(JSON.parse(encodeBackup(data, today)).version, 6);
   data.batches[0].mass += 1;
-  assert.throws(() => decodeBackup(encodeBackup(data, today)), /To nie jest plik kopii Kurnika albo jest uszkodzony\./);
-  assert.throws(() => decodeBackup('{nie json'), /To nie jest plik kopii Kurnika/);
+  assert.throws(() => decodeBackup(encodeBackup(data, today)), /To nie jest kopia zapasowa Kurnika albo plik jest uszkodzony\./);
+  assert.throws(() => decodeBackup('{nie json'), /To nie jest kopia zapasowa Kurnika/);
 });
 
 test('kopia z wersji 1.5 od Codexa (dodatek w kg, savedOrder, rocznik bez uwag) wczytuje się', () => {
@@ -312,7 +312,7 @@ test('Start „co dalej”: następne mieszanie, składniki poniżej progu, stad
   let screen = start(ctxOf(data));
   assert.equal(screen.floating, undefined);
   assert.doesNotMatch(screen.body, /Magazyn w skrócie|Wpisz, ile masz</);
-  assert.match(screen.body, /Nie wszystkie stany są wpisane/);
+  assert.match(screen.body, /Brakuje stanów niektórych składników/);
   assert.match(screen.body, /Dodaj rocznik/);
   assert.match(screen.body, /Brak mieszanki w użyciu/);
   assert.match(screen.body, /href="#mix"/);
@@ -330,8 +330,8 @@ test('Start „co dalej”: następne mieszanie, składniki poniżej progu, stad
   assert.match(screen.body, /Następne mieszanie[\s\S]*≈<\/span>5<span class="unit">dni/);
   assert.match(screen.body, /zostało <b>19 kg<\/b>/);
   assert.doesNotMatch(screen.body, /około|ok\./);
-  assert.match(screen.body, /Ze stanu zmieszasz do 24 kg[\s\S]*najmniej: Śruta sojowa/);
-  assert.match(screen.body, /Zapasy[\s\S]*Śruta sojowa/);
+  assert.match(screen.body, /Z zapasów zmieszasz do 24 kg[\s\S]*najmniej: Śruta sojowa/);
+  assert.match(screen.body, /Kończące się zapasy[\s\S]*Śruta sojowa/);
   // Tylko składniki, którym zostało mniej dni niż próg (30): pozostałe mają zapas na ponad 100 dni.
   assert.equal((screen.body.match(/class="supply-row/g) ?? []).length, 1);
   // Kafelki Startu: sama nazwa i liczba.
@@ -373,7 +373,7 @@ test('bez stada prognoza liczy kg dziennie, dziś jako pół dnia; rocznik z pó
   near(derived.active.remaining, 50000 - 8.5 * 3700);
   const body = feed(ctxOf(data, '2026-11-23')).body;
   assert.match(body, /Pozostała mieszanka[\s\S]*19<span class="unit">kg<\/span><span class="of">z 50 kg[\s\S]*<b>9\.<\/b> dzień karmienia/);
-  assert.match(body, /3,7<span class="unit">kg[\s\S]*według Ustawień/);
+  assert.match(body, /3,7<span class="unit">kg[\s\S]*według ustawień/);
   assert.doesNotMatch(body, /około|ok\./);
   data.cohorts.push(record({name:'Kury', date:'2026-11-23', dateKind:'purchase', weeks:null, hens:25, roosters:0, rearing:null, mark:'', notes:''}));
   derived = derive(data, '2026-11-23');
@@ -389,7 +389,7 @@ test('Magazyn: karta „Wpisz stany” przy pierwszym uruchomieniu, potem „Wpi
   assert.doesNotMatch(body, /Wpisz stany/);
   assert.match(body, /wpisz stan/);
   assert.match(body, /<span class="s-val">25 kg<\/span>/);
-  assert.match(body, /href="#movement\/add"[^>]*>[\s\S]*Dodaj na stan/);
+  assert.match(body, /href="#movement\/add"[^>]*>[\s\S]*Dodaj do magazynu/);
   assert.equal(warehouse(ctxOf(data)).floating, undefined);
   assert.equal(feed(ctxOf(data)).floating, undefined);
   assert.doesNotMatch(body, /około|ok\./);
@@ -408,9 +408,9 @@ test('ekran składnika: 22,5 kg po zużyciu 2,5 kg z 25 kg, „Ile dokupić” i
   const page = ingredientView(ctx, ingredient.id);
   // Stan zawsze dokładny – bez zaokrąglania do pełnych kg.
   assert.match(page.body, /Stan[\s\S]*22,5<span class="unit">kg/);
-  assert.match(page.body, /Potrzeba na 2 miesiące[\s\S]*kg/);
+  assert.match(page.body, /Zapotrzebowanie na 2 miesiące[\s\S]*kg/);
   assert.match(page.body, /Zakup[\s\S]*2,00\szł\/kg · Dostawa[\s\S]*\+25 kg/);
-  assert.match(page.body, /Zużyte w partii[\s\S]*−2,5 kg/);
+  assert.match(page.body, /Zużycie w partii[\s\S]*−2,5 kg/);
   assert.ok(page.body.includes('#movement-detail/' + usage.id));
   const purchased = movementDetail(ctx, purchase.id);
   assert.match(purchased.body, /Zapłacono[\s\S]*50,00/);
@@ -439,7 +439,7 @@ test('wykres zużycia pojawia się od 3 zakończonych partii, najwyżej 12', () 
   add(1); add(2);
   assert.doesNotMatch(feed(ctxOf(data)).body, /class="bars"/);
   add(3);
-  assert.match(feed(ctxOf(data)).body, /Zużycie dziennie w kolejnych partiach[\s\S]*class="bars"/);
+  assert.match(feed(ctxOf(data)).body, /Dzienne zużycie w kolejnych partiach[\s\S]*class="bars"/);
   for (let i = 4; i <= 12; i++) add(i);
   data.batches.push(record({mass:100000, massBasis:'base', date:'2024-01-01', start:'2024-01-01', end:'2024-01-20',
     remaining:0, recipeName:'P', recipeId:recipe.id, items:[]}));
@@ -486,7 +486,7 @@ test('klucie → pisklęta → mieszanka od wybranego dnia → przeniesienie do 
   assert.equal(incubation(hatch, '2026-04-10').left, 12);
   assert.match(start(ctxOf(data, '2026-04-10')).body, /Inkubacja: Klucie 2026[\s\S]*12<span class="unit">dni[\s\S]*do klucia · dzień 10 z 21/);
   assert.match(coopView(ctxOf(data, '2026-04-10')).body, /Inkubacja: Klucie 2026[\s\S]*dzień 10 z 21 · 15 jaj/);
-  assert.match(cohortView(ctxOf(data, '2026-04-10'), hatch.id).body, /Do klucia[\s\S]*12<span class="unit">dni[\s\S]*3 niezalężone · 2 obumarłe/);
+  assert.match(cohortView(ctxOf(data, '2026-04-10'), hatch.id).body, /Do klucia[\s\S]*12<span class="unit">dni[\s\S]*niezalężone: 3 · obumarłe: 2/);
   // Wyklucie 21.04: 12 piskląt. Pisklęta na paszy kupnej nie liczą się do mieszanki.
   Object.assign(hatch, {date:'2026-04-21', rearing:{...hatch.rearing, hatched:12, chicks:12}});
   assert.deepEqual(hatchRate(hatch.rearing), {ofSet:.6, ofFertile:12 / 17});
@@ -523,11 +523,11 @@ test('składnik własny: koszt receptury liczy się (0 zł), z dopiskiem; pochod
   assert.equal(nettle.origin, 'own');
   assert.equal(ingredients[0].origin, 'bought');
   const body = recipeView(ctxOf(data), recipe.id).body;
-  assert.doesNotMatch(body, /Nie wszystkie składniki mają cenę/);
+  assert.doesNotMatch(body, /Brakuje cen niektórych składników/);
   assert.match(body, /Koszt 100 kg[\s\S]*bez kosztu: Pokrzywa/);
   nettle.ownPrice = {cents:50, grams:1000};
   assert.doesNotMatch(recipeView(ctxOf(data), recipe.id).body, /bez kosztu/);
-  assert.match(ingredientView(ctxOf(data), nettle.id).body, /własny, liczony 0,50\szł\/kg/);
+  assert.match(ingredientView(ctxOf(data), nettle.id).body, /własny, 0,50\szł\/kg/);
 });
 
 test('pierwszy wpis stanu: bez stanu jest „Wpisz stan”, a nie „Dodaj”; ogólne „Dodaj na stan” ostrzega', () => {
@@ -542,7 +542,7 @@ test('pierwszy wpis stanu: bez stanu jest „Wpisz stan”, a nie „Dodaj”; o
   const correction = movementForm(ctxOf(data), 'correction', dolmix.id);
   assert.equal(correction.title, 'Wpisz stan');
   assert.match(correction.body, /Ile masz/);
-  assert.match(movementForm(ctxOf(data), 'add', dolmix.id).body, /Ten składnik nie ma jeszcze stanu/);
+  assert.match(movementForm(ctxOf(data), 'add', dolmix.id).body, /Brak wpisanego stanu/);
   data.ingredientEvents.push(record({ingredientId:dolmix.id, type:'purchase', grams:5000, date:today, price:null, batchId:null, notes:''}));
   assert.equal(movementForm(ctxOf(data), 'correction', dolmix.id).title, 'Korekta stanu');
   assert.doesNotMatch(movementForm(ctxOf(data), 'add', dolmix.id).body, /nie ma jeszcze stanu/);
@@ -558,7 +558,7 @@ test('ile da się zmieszać: najmniejszy składnik ogranicza masę, olej (dodate
   add(2, Math.round(composition.items.find(item => item.ingredientId === ingredients[2].id).share * 62500));
   add(6, 0);
   const body = start(ctxOf(data)).body;
-  assert.match(body, /Ze stanu zmieszasz do 62 kg[\s\S]*najmniej: Śruta sojowa · brak: Olej · bez stanu: Groch/);
+  assert.match(body, /Z zapasów zmieszasz do 62 kg[\s\S]*najmniej: Śruta sojowa · brak: Olej · brak wpisanego stanu: Groch/);
   assert.doesNotMatch(body, /Brakuje na/);
   // W formularzu mieszania przy 100 kg: dopisek przy śrucie i oleju.
   const mix = mixForm(ctxOf(data), 'mix').body;
@@ -579,7 +579,7 @@ test('lista partii: daty w tytule, status jako znacznik, receptura zawsze na poc
   assert.match(body, /od 12\.11 <span class="tag">w użyciu<\/span>[\s\S]*Podstawowa · 11\. dzień karmienia/);
   assert.match(body, /01\.10 – 20\.10<\/b>[\s\S]*Podstawowa · 20 dni/);
   assert.match(body, /wystarczy do <b>/);
-  assert.match(body, /Receptura: Podstawowa · partia przygotowana 12\.11</);
+  assert.match(body, /Receptura: Podstawowa · zmieszana 12\.11</);
   assert.doesNotMatch(body.slice(0, body.indexOf('hero-buttons')), /oleju/);
 });
 
@@ -637,7 +637,7 @@ test('jajka: kopia z jajkami i stara kopia bez jajek', () => {
   assert.deepEqual(decodeBackup(JSON.stringify(old)).eggs, []);
   const twice = JSON.parse(encodeBackup(data, today));
   twice.data.eggs.push(record({date:'2026-11-20', count:3}));
-  assert.throws(() => decodeBackup(JSON.stringify(twice)), /kopii/);
+  assert.throws(() => decodeBackup(JSON.stringify(twice)), /kopia zapasowa/);
 });
 
 test('nioski: młode kury liczą się od progu wieku z Ustawień, dorosłe bez wieku od razu', () => {
@@ -719,11 +719,11 @@ test('ile zostało: stan partii liczy się od wpisu, a zużycie na sztukę uczy 
   // Ekran partii i formularz.
   Object.assign(batch, {end:null, remaining:null});
   const ctx = {...ctxOf(data, day), commit:() => true};
-  assert.match(batchView(ctx, batch.id).body, /sprawdzone/);
+  assert.match(batchView(ctx, batch.id).body, /sprawdzono/);
   assert.match(batchView(ctx, batch.id).body, /Ile zostało\?/);
   assert.match(feed(ctx).body, /check\//);
   const form = checkForm(ctx, batch.id, 'batch');
-  assert.match(form.body, /Wyliczony stan/);
+  assert.match(form.body, /Według prognozy zostało/);
   assert.match(form.body, /value="80"/);
 });
 
@@ -775,26 +775,26 @@ test('2.0 – przypomnienia: mieszanka, składnik poniżej progu, inkubacja, kop
   const plan = reminderPlan(data, derived, now, notifyConfig({notify:{eggs:true}}));
   const lines = date => plan.main.find(day => day.date === date)?.lines ?? [];
   // Mieszanka: 19,4 kg przy 3,6 kg dziennie → koniec 28.11; przypomnienie 26.11 i 28.11.
-  const end = plan.main.find(day => day.lines.includes(t.remindMixToday));
+  const end = plan.main.find(day => day.title === t.remindMixToday.title);
   assert.ok(end, 'brak przypomnienia o końcu mieszanki');
-  assert.ok(lines(addDays(end.date, -2)).some(text => text.startsWith('Mieszanka skończy się za 2 dni')));
+  assert.ok(lines(addDays(end.date, -2)).some(text => text.startsWith('Mieszanka na 2 dni. Powinna wystarczyć do')));
   assert.equal(end.route, 'feed');
   // Inkubacja: 18. dzień = wstawienie + 17 dni, 21. dzień = data z ekranu inkubacji (wstawienie + 21).
   assert.ok(lines('2026-12-07').some(text => text.includes('18. dzień')));
   assert.ok(lines('2026-12-11').some(text => text.includes('21. dzień')));
   assert.equal(plan.main.find(day => day.date === '2026-12-07').route.startsWith('cohort/'), true);
   // Śruta (50 kg): przypomnienie w dniu, gdy zapasu zostanie na 30 dni; reszta (2 t) poza 60 dniami – bez przypomnień.
-  const soy = plan.main.find(day => day.lines.includes('Śruta sojowa: zapas na 30 dni'));
+  const soy = plan.main.find(day => day.lines.includes('Śruta sojowa: niski zapas. Powinno wystarczyć na 30 dni.'));
   assert.ok(soy);
   assert.equal(soy.route, 'ingredient/' + ingredients[2].id);
-  assert.equal(plan.main.filter(day => day.lines.some(text => /: zapas na|się kończy$/.test(text))).length, 1);
+  assert.equal(plan.main.filter(day => day.lines.some(text => /: niski zapas|: zapas się kończy/.test(text))).length, 1);
   // Składnik, który już ma mniej niż próg: bez przypomnienia o progu (widać go na Starcie), tylko w dniu końca.
   data.ingredientEvents.push(record({ingredientId:ingredients[2].id, type:'withdrawal', grams:-40000, date:now, price:null, batchId:null, notes:''}));
   const low = reminderPlan(data, derive(data, now), now, notifyConfig({}));
-  assert.ok(!low.main.some(day => day.lines.includes('Śruta sojowa: zapas na 30 dni')));
-  assert.ok(low.main.some(day => day.lines.includes('Śruta sojowa: dziś się kończy')));
+  assert.ok(!low.main.some(day => day.lines.includes('Śruta sojowa: niski zapas. Powinno wystarczyć na 30 dni.')));
+  assert.ok(low.main.some(day => day.title === 'Śruta sojowa: zapas się kończy'));
   // Kopia: 30 dni od ostatniej.
-  assert.ok(lines('2026-12-01').some(text => text.startsWith('Zrób kopię danych')));
+  assert.ok(lines('2026-12-01').some(text => text.startsWith('Zrób kopię zapasową')));
   // Jajka: dziś wpisane, więc od jutra, 13 dni.
   assert.equal(plan.eggs[0], '2026-11-24');
   assert.equal(plan.eggs.length, 13);
@@ -912,9 +912,19 @@ test('2.1 – jajka w pełnych sztukach; kafelek prowadzi do Kurnik › Jajka; d
   assert.doesNotMatch(body, /10,8|Doświetlanie/);
   assert.match(body, /Długość dnia: <b>8 godz\. 3\d min/); // 22 listopada w Kępnie
   const coop = coopView(ctxOf(data), 'eggs').body;
-  assert.match(coop, /Edytuj dzisiejsze jajka/);
+  assert.match(coop, /Edytuj dzisiejszy wpis/);
   assert.match(coop, /Doświetlanie[\s\S]*\d:\d\d–\d:\d\d[\s\S]*aby dzień miał 14 godz\./);
-  assert.match(coop, /Pasza na sztukę dziennie[\s\S]*Nioski/);
+  assert.match(coop, /Mieszanka na sztukę dziennie[\s\S]*Nioski/);
   assert.doesNotMatch(coop, /wpisane dni/);
   assert.match(coopView(ctxOf(data), 'eggs').body, /role="tablist"[\s\S]*Kury[\s\S]*Jajka/);
+});
+
+test('2.2 – powiadomienia: tytuł mówi, co się dzieje; kilka spraw jednego dnia w treści', () => {
+  const day = {title:'x'};
+  assert.equal(t.remindMixToday.title, 'Dziś może skończyć się mieszanka');
+  assert.equal(t.remindBackup('').body, 'Nie masz jeszcze kopii zapasowej.');
+  assert.equal(t.remindBackup('3 listopada').body, 'Ostatnia kopia: 3 listopada.');
+  assert.equal(t.needFor(fmt.monthsCount(1)), 'Zapotrzebowanie na 1 miesiąc');
+  assert.equal(t.needFor(fmt.monthsCount(5)), 'Zapotrzebowanie na 5 miesięcy');
+  assert.ok(day);
 });

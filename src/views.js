@@ -494,8 +494,8 @@ function needTiles(ctx, {ingredient, grams, rate}) {
   const {daily, mixed} = ctx.derived;
   const needs = [2, 3].map(months => ({months,
     need:roundPurchase(purchaseNeed(grams, rate, daily, mixed, months * 30), ingredient.unit, ingredient.density)}));
-  if (needs.every(row => !(row.need > 0))) return '<p class="muted center">' + html(t.needFor(3) + ': ' + t.stockEnough) + '</p>';
-  return '<div class="tiles">' + needs.map(({months, need}) => tile({label:t.needFor(months),
+  if (needs.every(row => !(row.need > 0))) return '<p class="muted center">' + html(t.needFor(fmt.monthsCount(3)) + ': ' + t.stockEnough) + '</p>';
+  return '<div class="tiles">' + needs.map(({months, need}) => tile({label:t.needFor(fmt.monthsCount(months)),
     value:need > 0 ? figure(fmt.quantity(need, ingredient.unit)) : '—', caption:need > 0 ? t.overStock : t.stockEnough})).join('') + '</div>';
 }
 
