@@ -223,3 +223,19 @@ Wszystkie teksty są w `ui/texts.js`. Zasady:
 7. Bezpieczne marginesy (`env(safe-area-inset-bottom)`) pod paskiem nawigacji w trybie samodzielnym.
 
 **Makiety:** płótno https://claude.ai/artifact/1tvnVZwrW34pL19bEUoXiD — obowiązuje styl widoku D (kolory, kształty, pasek, FAB, klawiatura). Treść makiet dotyczy wcześniejszego, szerszego zakresu (jaja, finanse) i nie jest wiążąca; ekrany powstają z tej specyfikacji.
+
+## Wersja 2.4 – wygląd całej aplikacji w języku widżetu
+
+Plik `styles/look.css` (ładowany po pozostałych) zbiera cały nowy wygląd. Zasady:
+
+- **Kolor oznacza moduł:** zieleń – mieszanka (#2E6B36, ciemny #8FD18F), bursztyn – jaja (#C9772B / #F2A96B),
+  brąz – kury (#7A4A2B / #D2A17C), czerwień – mało albo pilne (#BA1A1A / #FFB4AB). Magazyn neutralny.
+  Komponenty biorą kolor z `--accent`, a klasa `tone-mix|egg|hen|low|neutral` na karcie, wierszu albo ekranie ustawia moduł.
+  Formularze jaj są bursztynowe, roczników i piskląt – brązowe, reszta zielona.
+- **Silos** (jak w widżecie) zamiast paska w karcie mieszanki: Start (duże „za ile mieszać”), Mieszanka (kilogramy), partia.
+- **Ikona w kółku** przy każdym wierszu listy, kafelku i karcie głównej bez silosu.
+- **Karta jaj** na Starcie i w Kurnik › Jajka: dzisiejsza liczba, średnia, bursztynowe jajko z plusem (wpis albo poprawka dzisiejszego).
+- **Pola i przyciski bez obramowań:** białe na kremowym tle; w białych kartach (Ustawienia) – w kolorze tła strony.
+- **Ustawienia w kartach z ikoną:** Mieszanka i zapasy, Jajka, Słońce i doświetlanie, Wygląd, Powiadomienia, Kopia.
+- **Podsumowanie roku:** kafelki z tłem w kolorze modułu i wykres miesięcy (jaja i mieszanka).
+- Pasek u góry uwzględnia pasek stanu telefonu (`--safe-area-inset-top` od Capacitora, `SystemBars` w `capacitor.config.json`).

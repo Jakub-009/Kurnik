@@ -335,9 +335,11 @@ test('Start „co dalej”: następne mieszanie, składniki poniżej progu, stad
   assert.match(screen.body, /Kończące się zapasy[\s\S]*Śruta sojowa/);
   // Tylko składniki, którym zostało mniej dni niż próg (30): pozostałe mają zapas na ponad 100 dni.
   assert.equal((screen.body.match(/class="supply-row/g) ?? []).length, 1);
-  // Kafelki Startu: sama nazwa i liczba.
-  assert.match(screen.body, /Liczba kur<\/span>\s*<span class="tile-value">30<span class="unit">sztuk<\/span><\/span><\/a>/);
-  assert.match(screen.body, /Średnie dzienne zużycie mieszanki<\/span>\s*<span class="tile-value">3,6<span class="unit">kg<\/span><\/span><\/a>/);
+  // 2.4: kafelek kur z ikoną i podpisem (ile kur, ile kogutów).
+  assert.match(screen.body, /Liczba kur<\/span>\s*<span class="tile-value">30<span class="unit">sztuk<\/span><\/span><span class="tile-caption">/);
+  // 2.4: zużycie dzienne w podpisie karty mieszanki (bez osobnego kafelka).
+  assert.match(screen.body, /Następne mieszanie[\s\S]*3,6 kg dziennie/);
+  assert.doesNotMatch(screen.body, /Średnie dzienne zużycie mieszanki/);
   assert.doesNotMatch(screen.body, /Zrób kopię/);
   data.settings[0].lastExport = '2026-09-01';
   assert.match(start(ctxOf(data, now)).body, /Zrób kopię/);
@@ -466,7 +468,7 @@ test('rocznik z kurami i kogutami razem: 8 kur i 2 koguty, ubył 1 kogut', () =>
   assert.deepEqual(cohortCounts(cohort, data.cohortChanges, today), {hens:8, roosters:1, young:0});
   assert.equal(flockCount(data.cohorts, data.cohortChanges, today).total, 9);
   const body = coopView(ctxOf(data)).body;
-  assert.match(body, /W kurniku[\s\S]*9<span class="unit">sztuk[\s\S]*<b>8<\/b> kur[\s\S]*<b>1<\/b> kogut/);
+  assert.match(body, /W kurniku[\s\S]*9<span class="unit">sztuk[\s\S]*8 kur · 1 kogut/);
   assert.match(body, /Zakup 2026[\s\S]*8 kur · 1 kogut/);
   assert.doesNotMatch(body, /ptak|Stado/);
   assert.equal(validCohortHistory(cohort, [...data.cohortChanges,
@@ -614,9 +616,9 @@ test('jajka: liczone tylko wpisane dni, nieśność na kury bez kogutów, miesza
   // Pusty okres nie dzieli przez zero.
   assert.deepEqual(eggStats([], '2026-01-01', '2026-01-31', () => 20, () => 100),
     {days:0, eggs:0, perDay:null, hens:null, rate:null, perEgg:null});
-  // Ekrany: kafelek na Starcie, ekran Jajka z miesiącami, formularz z dzisiejszym wpisem.
+  // Ekrany: karta jaj na Starcie (2.4), ekran Jajka z miesiącami, formularz z dzisiejszym wpisem.
   const ctx = {...ctxOf(data), commit:() => true};
-  assert.match(start(ctx).body, /Średnia liczba jaj dziennie/);
+  assert.match(start(ctx).body, /Jaja dziś[\s\S]*średnio \d+ dziennie/);
   const body = eggsView(ctx, 'start').body;
   assert.match(body, /Nieśność/);
   assert.match(body, /Listopad 2026/);
@@ -909,13 +911,14 @@ test('2.1 – jajka w pełnych sztukach; kafelek prowadzi do Kurnik › Jajka; d
   data.eggs.push(record({date:'2026-11-20', count:10}), record({date:'2026-11-21', count:11}), record({date:'2026-11-22', count:12}),
     record({date:'2026-11-19', count:11}), record({date:'2026-11-18', count:10}));
   const body = start(ctxOf(data)).body;
-  assert.match(body, /href="#flock\/eggs"[\s\S]*Średnia liczba jaj dziennie[\s\S]*>11<\/span><\/a>/);
+  // 2.4: karta jaj prowadzi do Kurnik › Jajka, średnia w pełnych sztukach, jajko z plusem otwiera dzisiejszy wpis.
+  assert.match(body, /href="#flock\/eggs"[\s\S]*Jaja dziś[\s\S]*12[\s\S]*średnio 11 dziennie[\s\S]*href="#egg-form\/[^"]+\/start"/);
   assert.doesNotMatch(body, /10,8|Doświetlanie/);
   assert.match(body, /Długość dnia: <b>8 godz\. 3\d min/); // 22 listopada w Kępnie
   const coop = coopView(ctxOf(data), 'eggs').body;
   assert.match(coop, /Edytuj dzisiejszy wpis/);
   assert.match(coop, /Doświetlanie[\s\S]*\d:\d\d–\d:\d\d[\s\S]*aby dzień miał 14 godz\./);
-  assert.match(coop, /Mieszanka na sztukę dziennie[\s\S]*Nioski/);
+  assert.match(coop, /Nioski[\s\S]*Mieszanka na sztukę dziennie/);
   assert.doesNotMatch(coop, /wpisane dni/);
   assert.match(coopView(ctxOf(data), 'eggs').body, /role="tablist"[\s\S]*Kury[\s\S]*Jajka/);
 });

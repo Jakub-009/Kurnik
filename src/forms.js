@@ -1109,17 +1109,20 @@ export function settingsForm(ctx, origin) {
         ${tools.canCheckUpdates() ? '<div>' + button(t.updateCheck, 'update-check', 'text') + '</div>' : ''}</div>`
     : `<p class="muted">${t.appName} · ${t.version} ${ctx.version}</p>`;
   return {title:t.settings, parent, form:true,
-    body:form(`${field('threshold', t.threshold, asInput(settings.threshold), {mode:'numeric'})}
+    // 2.4: ustawienia w kartach z ikoną: mieszanka i zapasy, jajka, słońce, wygląd, powiadomienia, kopia.
+    body:form(`<section class="card stack tight"><h2>${icon('sack')}${t.settingsMixCard}</h2>
+      ${field('threshold', t.threshold, asInput(settings.threshold), {mode:'numeric'})}
       ${hasFlock ? field('default-per-bird', t.defaultPerBird, asInput(settings.defaultPerBird ?? defaultPerBird), {mode:'numeric'})
         : field('default-daily', t.defaultDaily, asInput(settings.defaultDaily / 1000), {mode:'decimal'})}
       <p class="muted">${t.defaultDailyHelp}</p>
-      ${priceInput('ready', t.readyPrice, settings.readyPrice === null ? null : settings.readyPrice / 100)}
-      ${hasFlock ? field('laying-weeks', t.layingWeeks, asInput(settings.layingWeeks ?? defaultLayingWeeks), {mode:'numeric'}) +
-        '<p class="muted">' + t.layingWeeksHelp + '</p>' : ''}
+      ${priceInput('ready', t.readyPrice, settings.readyPrice === null ? null : settings.readyPrice / 100)}</section>
+      ${hasFlock ? `<section class="card stack tight tone-egg"><h2>${icon('egg')}${t.eggs}</h2>` +
+        field('laying-weeks', t.layingWeeks, asInput(settings.layingWeeks ?? defaultLayingWeeks), {mode:'numeric'}) +
+        '<p class="muted">' + t.layingWeeksHelp + '</p></section>' : ''}
       ${sunCard}
-      ${tools ? `<section class="card stack tight"><h2>${t.theme}</h2>${themeButtons(tools.theme())}<p class="muted">${t.themeHelp}</p></section>` : ''}
+      ${tools ? `<section class="card stack tight"><h2>${icon('settings')}${t.theme}</h2>${themeButtons(tools.theme())}<p class="muted">${t.themeHelp}</p></section>` : ''}
       ${notifications}
-      <section class="card stack tight"><h2>${t.backup}</h2>
+      <section class="card stack tight"><h2>${icon('download')}${t.backup}</h2>
         <p class="muted">${settings.lastExport ? t.lastBackup(fmt.fullDate(settings.lastExport)) : t.noBackup}</p>
         <p class="muted">${t.backupHelp}</p>
         <div class="actions">${button(t.makeBackup, 'share', 'tonal', canShare ? 'share' : 'download')}

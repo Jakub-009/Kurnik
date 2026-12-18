@@ -50,14 +50,39 @@ export const sideCount = text => {
 };
 
 // Karta główna ekranu: etykieta, duża liczba, linijki z boku, pasek, krótki podpis, przyciski pod spodem.
-export function hero({label, value, sides = [], bar = null, caption = '', low = false, route = '', after = ''}) {
-  const inner = `<span class="hero-top"><span><span class="hero-label">${html(label)}</span><span class="hero-value">${value}</span></span>
+// 2.4: `silo` – zamiast paska pionowy „silos” z poziomem (bar[0] z bar[1]), jak w widżecie; `media` – duża ikona w kółku
+// po lewej; `aside` – przycisk po prawej obok karty (np. jajko z plusem); `tone` – kolor modułu (mix, egg, hen).
+export function hero({label, value, sides = [], bar = null, caption = '', low = false, route = '', after = '', silo = false,
+  media = '', aside = '', tone = ''}) {
+  const level = bar && bar[1] > 0 ? Math.max(0, Math.min(1, bar[0] / bar[1])) : 0;
+  const left = silo ? siloGauge(level) : media ? `<span class="hero-media">${media}</span>` : '';
+  const body = `<span class="hero-top"><span><span class="hero-label">${html(label)}</span><span class="hero-value">${value}</span></span>
       ${sides.length ? '<span class="hero-side">' + sides.join('') + '</span>' : ''}</span>
-    ${bar ? `<progress class="hero-bar" aria-hidden="true" value="${Math.max(0, bar[0])}" max="${bar[1]}"></progress>` : ''}
+    ${bar && !silo ? `<progress class="hero-bar" aria-hidden="true" value="${Math.max(0, bar[0])}" max="${bar[1]}"></progress>` : ''}
     ${caption ? '<span class="hero-caption">' + html(caption) + '</span>' : ''}`;
-  return `<section class="hero${low ? ' hero--low' : ''}">${route ? `<a class="hero-link" href="#${html(route)}">${inner}</a>`
-    : `<div class="hero-link">${inner}</div>`}${after}</section>`;
+  const inner = left ? `${left}<span class="hero-body">${body}</span>` : body;
+  const classes = ['hero', low ? 'hero--low' : '', left ? 'hero--media' : '', silo ? 'hero--silo' : '', aside ? 'hero--aside' : '',
+    tone ? 'tone-' + tone : ''].filter(Boolean).join(' ');
+  return `<section class="${classes}">${route ? `<a class="hero-link" href="#${html(route)}">${inner}</a>`
+    : `<div class="hero-link">${inner}</div>`}${aside}${after}</section>`;
 }
+
+// Silos z widżetu: zaokrąglony pojemnik, poziom od dołu, podziałka. Poziom 0–1.
+export const siloGauge = level =>
+  `<span class="silo" aria-hidden="true"><i style="height:${(Math.max(0, Math.min(1, level)) * 100).toFixed(1)}%"></i></span>`;
+
+// Ikona w kółku w kolorze modułu: wiersze list, kafelki. `solid` – pełne tło (np. partia w użyciu).
+export const badge = (symbol, tone = '', solid = false) =>
+  `<span class="badge${tone ? ' tone-' + tone : ''}${solid ? ' badge--solid' : ''}">${icon(symbol)}</span>`;
+
+// Przycisk-jajko z plusem (jak w widżecie): wpis jaj na dziś.
+export const eggButton = (route, label) => `<a class="egg-button" href="#${html(route)}" aria-label="${html(label)}">
+  <svg viewBox="0 0 24 25" aria-hidden="true"><path class="egg-shape" d="M12 2C17.5 2 21 10 21 15C21 20.5 17 23 12 23C7 23 3 20.5 3 15C3 10 6.5 2 12 2Z"/>
+  <path class="egg-plus" d="M12 9.5v9M7.5 14h9"/></svg></a>`;
+
+// Duże pełne jajko do karty jaj.
+export const eggGlyph = () => `<svg class="egg-glyph" viewBox="0 0 24 25" aria-hidden="true">
+  <path d="M12 2C17.5 2 21 10 21 15C21 20.5 17 23 12 23C7 23 3 20.5 3 15C3 10 6.5 2 12 2Z"/></svg>`;
 
 // Biała karta z listą: tytuł, opcjonalny odnośnik po prawej, wiersze.
 export const listCard = (title, rows, action = '') =>
@@ -66,17 +91,20 @@ export const listCard = (title, rows, action = '') =>
 export const headLink = (label, route) => `<a class="mini-link" href="#${html(route)}">${icon('plus')}${html(label)}</a>`;
 
 // Wiersz listy: tytuł, szary podpis, wartość po prawej. `sub` i `value` to gotowy HTML.
-export function line({title, sub = '', value = '', route = '', strong = true, plus = false, after = '', tag = ''}) {
-  const content = `<span class="grow"><b${strong ? '' : ' class="plain"'}>${html(title)}${tag ? ' <span class="tag">' + html(tag) + '</span>' : ''}</b>${sub ? '<small>' + sub + '</small>' : ''}</span>
+export function line({title, sub = '', value = '', route = '', strong = true, plus = false, after = '', tag = '', icon: symbol = '',
+  tone = '', solid = false}) {
+  const content = `${symbol ? badge(symbol, tone, solid) : ''}<span class="grow"><b${strong ? '' : ' class="plain"'}>${html(title)}${tag ? ' <span class="tag">' + html(tag) + '</span>' : ''}</b>${sub ? '<small>' + sub + '</small>' : ''}</span>
     ${after}${value ? `<span class="r-val${plus ? ' plus' : ''}">${value}</span>` : ''}${route ? icon('next') : ''}`;
   return route ? `<a class="r-row" href="#${html(route)}">${content}</a>` : `<div class="r-row">${content}</div>`;
 }
 
 // Kafelek: etykieta, duża liczba, krótki podpis. Cały kafelek prowadzi dalej.
-export function tile({label, value, caption = '', route = '', low = false}) {
-  const content = `<span class="tile-label">${html(label)}</span>
+// 2.4: `icon` – ikona w kółku nad etykietą, `tone` – kolor modułu, `tint` – tło karty w kolorze modułu (podsumowanie roku).
+export function tile({label, value, caption = '', route = '', low = false, icon: symbol = '', tone = '', tint = false}) {
+  const classes = ['tile', tone ? 'tone-' + tone : '', tint ? 'tile--tint' : ''].filter(Boolean).join(' ');
+  const content = `${symbol ? badge(low ? 'warn' : symbol, low ? 'low' : '') : ''}<span class="tile-label">${html(label)}</span>
     <span class="tile-value${low ? ' tile-value--low' : ''}">${value}</span>${caption ? '<span class="tile-caption">' + html(caption) + '</span>' : ''}`;
-  return route ? `<a class="tile" href="#${html(route)}">${content}</a>` : `<div class="tile">${content}</div>`;
+  return route ? `<a class="${classes}" href="#${html(route)}">${content}</a>` : `<div class="${classes}">${content}</div>`;
 }
 
 // Dwa lub trzy przyciski wyboru (jak przełącznik). Pod spodem zwykłe pola radio.

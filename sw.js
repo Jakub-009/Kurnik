@@ -1,9 +1,9 @@
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const CACHE_PREFIX = 'kurnik:' + self.registration.scope + ':';
 const CACHE = CACHE_PREFIX + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './styles/tokens.css', './styles/components.css', './styles/app.css',
+  './styles/tokens.css', './styles/components.css', './styles/app.css', './styles/look.css',
   './fonts/google-sans-latin-wght-normal.woff2', './fonts/google-sans-latin-ext-wght-normal.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './ui/components.js', './ui/format.js', './ui/icons.js', './ui/texts.js',

@@ -565,6 +565,17 @@ export const t = {
   },
   atLeast: 'co najmniej',
   pcs: 'sztuk',
+  // 2.4: Start i Jajka w nowym wyglądzie
+  summaryTile: 'Podsumowanie',
+  settingsMixCard: 'Mieszanka i zapasy',
+  summaryLine: 'jaja, mieszanka, koszty',
+  averageDaily: count => 'średnio ' + count + ' dziennie',
+  last30Days: '30 dni',
+  monthLetters: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'],
+  yearChartTitle: 'Jaja i mieszanka w miesiącach',
+  yearChartLabel: 'Wykres miesięcy: jaja dziennie i zmieszana mieszanka',
+  yearChartEggs: 'jaja dziennie',
+  yearChartMix: 'mieszanka',
   // Widżet na ekranie głównym (src/widget.js; etykiety „Pozostała mieszanka”, „Jaja dziś” rysuje Android).
   widget: {
     eggsToday: 'Jaja dziś',

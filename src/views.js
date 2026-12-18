@@ -3,14 +3,18 @@ import {addDays, defaultLayingWeeks, layingHens, morningLight, sunTimes, batchAd
   recipeComposition, roundPurchase, savings, scaleBatch} from './calc/index.js';
 import {live} from './db.js';
 import {batchStats, eggPeriod, find, isFinished, latestFirst, mergeCandidates, mergeBatches, showAmount, yearSummary} from './model.js';
-import {button, details, empty, figure, headLink, hero, html, line, link, listCard, side, sideCount, strip, textLink, tile} from '../ui/components.js';
+import {badge, button, details, eggButton, eggGlyph, empty, figure, headLink, hero, html, line, link, listCard, side, sideCount, strip, textLink, tile} from '../ui/components.js';
 import * as fmt from '../ui/format.js';
 import {icon} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
 
 // Zasady ekranów: etykieta, liczba, krótki podpis. Bez „około” – prognozę oznacza tylko „≈” na Starcie.
 
-const symbol = {start:'home', feed:'sack', stock:'pallet', flock:'hen'};
+const symbol = {start:'home', feed:'sack', stock:'warehouse', flock:'hen'};
+
+// 2.4: kolor modułu dla ekranów pobocznych i formularzy (zieleń mieszanki jest domyślna).
+const toneOf = root => ({eggs:'egg', 'egg-form':'egg', cohort:'hen', 'cohort-form':'hen', change:'hen', 'rearing-form':'hen',
+  hatch:'hen', 'feed-switch':'hen', transfer:'hen'})[root] ?? '';
 
 // Partie w kolejce (zmieszane, ale jeszcze nieruszone): „w kolejce: 1 partia, 50 kg”.
 function queuedText(openStatus) {
@@ -31,7 +35,7 @@ export function frame(screen, route) {
     aria-label="${form ? t.close : t.back}">${icon(form ? 'close' : 'back')}</button>` : ''}
     <div class="app-bar-text${large ? ' app-bar-text--large' : ''}"><h1 tabindex="-1">${html(title)}</h1>${subtitle ? '<p class="eyebrow">' + html(subtitle) + '</p>' : ''}</div>
     ${end}</header>
-    <main class="page ${main ? 'page--main' : ''} ${form ? 'page--form' : ''}" id="content">${body}</main>${floating}${navigation}`;
+    <main class="page ${main ? 'page--main' : ''} ${form ? 'page--form' : ''}${toneOf(root) ? ' tone-' + toneOf(root) : ''}" id="content">${body}</main>${floating}${navigation}`;
 }
 
 // Stan składnika zawsze dokładnie (do grama, bez zbędnych zer): 1,25 kg, 22,5 kg, 187 kg.
@@ -130,17 +134,19 @@ function nextMixHero(ctx) {
   const {active, openStatus, mixed, openMass} = ctx.derived;
   const today = ctx.today;
   const mixButton = `<div class="hero-action">${link(t.mix, 'mix', 'filled', 'plus')}</div>`;
-  if (!active) return hero({label:t.nextMix, value:figure(t.now), caption:t.noMixInUse, after:mixButton});
+  if (!active) return hero({label:t.nextMix, value:figure(t.now), caption:t.noMixInUse, after:mixButton, silo:true, bar:[0, 1], tone:'mix'});
   // Zostało = wszystkie niezakończone partie razem (ta w użyciu i te w kolejce), tak samo jak „wystarczy do”.
   const base = openMass;
   const remaining = Math.max(0, mixed);
   const end = runOut(ctx);
   const gone = mixed <= 0;
   const value = gone ? figure(t.now) : !end ? '—' : end.days < .5 ? figure(t.today) : '<span class="approx">≈</span>' + figure(fmt.days(end.days));
-  const sides = [end && !gone ? side(t.lastsUntil, fmt.shortDate(end.date, today)) : '', side(t.left, fmt.mass(remaining))].filter(Boolean);
-  const caption = [gone ? t.mixGone : '', queuedText(openStatus)].filter(Boolean).join(' · ');
+  const sides = [end && !gone ? side(t.lastsUntil, fmt.shortDate(end.date, today)) : '', side(t.left, fmt.mass(remaining), t.of(fmt.mass(base)))].filter(Boolean);
+  const daily = ctx.derived.model.daily > 0 ? t.kgPerDay(fmt.number(ctx.derived.model.daily / 1000, 1)) : '';
+  const caption = [gone ? t.mixGone : '', daily, queuedText(openStatus)].filter(Boolean).join(' · ');
   const soon = gone || (end && end.days <= 3);
-  return hero({label:t.nextMix, value, sides, bar:[remaining, base], caption, low:gone, route:'feed', after:soon ? mixButton : ''});
+  return hero({label:t.nextMix, value, sides, bar:[remaining, base], caption, low:soon, route:'feed', after:soon ? mixButton : '',
+    silo:true, tone:'mix'});
 }
 
 function flockParts(counts) {
@@ -151,8 +157,8 @@ function flockParts(counts) {
 // Kafelki Startu to szybki podgląd: tylko nazwa i liczba, bez podpisów (szczegóły są w modułach). Równa wysokość.
 function flockTile(ctx) {
   const {flock, cohorts} = ctx.derived;
-  if (!cohorts.length) return tile({label:t.birdsTile, value:'—', caption:t.addBirdsShort, route:'cohort-form'});
-  return tile({label:t.birdsTile, value:figure(fmt.birds(flock.total)), route:'flock'});
+  if (!cohorts.length) return tile({label:t.birdsTile, value:'—', caption:t.addBirdsShort, route:'cohort-form', icon:'hen', tone:'hen'});
+  return tile({label:t.birdsTile, value:figure(fmt.birds(flock.total)), caption:flockParts(flock).join(' · '), route:'flock', icon:'hen', tone:'hen'});
 }
 
 // „36 szt. × 106 g”, a bez stada samo źródło liczby.
@@ -161,10 +167,6 @@ function useBasis(model) {
     model.fromHistory ? '' : t.fromSettingsShort].filter(Boolean).join(' · ');
 }
 
-function useTile(ctx) {
-  const {model} = ctx.derived;
-  return tile({label:t.dailyTile, value:figure(fmt.number(model.daily / 1000, 1), 'kg'), route:'feed'});
-}
 
 function costTile(ctx) {
   const {model, current, composition} = ctx.derived;
@@ -172,7 +174,7 @@ function costTile(ctx) {
   const cost = mixtureCost([...composition.items, ...composition.additives]);
   if (cost.kind !== 'full') return '';
   // Szacunek: obecne zużycie × cena aktualnej receptury. Składniki bez ceny są opisane w recepturze.
-  return tile({label:t.monthCost, value:figure(zloty(model.daily / 1000 * cost.perKg * 30), 'zł'), route:'recipe/' + current.id});
+  return tile({label:t.monthCost, value:figure(zloty(model.daily / 1000 * cost.perKg * 30), 'zł'), route:'recipe/' + current.id, icon:'coins'});
 }
 
 // Inkubacja i pisklęta jako kafelki. „Inkubacja 2026” zostaje bez powtórzenia słowa.
@@ -190,12 +192,12 @@ function rearingTile(cohort, ctx) {
     const {late, value} = hatchValue(state);
     const caption = [late || state.early ? '' : t.toHatch, t.incubationDayShort(fmt.number(state.day)), fmt.eggs(state.eggsLeft)]
       .filter(Boolean).join(' · ');
-    return tile({label:stageLabel(t.incubation, cohort.name), value, caption, route, low:late});
+    return tile({label:stageLabel(t.incubation, cohort.name), value, caption, route, low:late, icon:'egg', tone:'hen'});
   }
   const count = cohortCounts(cohort, ctx.data.cohortChanges, ctx.today).young;
   const caption = [fmt.weeks(weeksOld(cohort, ctx.today)),
     cohort.rearing.feedFrom ? t.feedOwnShort : t.feedBoughtShort].join(' · ');
-  return tile({label:stageLabel(t.chicks, cohort.name), value:figure(fmt.birds(count)), caption, route});
+  return tile({label:stageLabel(t.chicks, cohort.name), value:figure(fmt.birds(count)), caption, route, icon:'hen', tone:'hen'});
 }
 
 // Składniki, którym zostało mniej dni niż próg z Ustawień (najwyżej trzy). Gdy żadnego – karty nie ma.
@@ -241,8 +243,8 @@ function lightTile(ctx, from) {
   const light = morningLight(times, sun.target);
   const target = fmt.number(sun.target, 1);
   const route = 'settings/' + from;
-  if (!light) return tile({label:t.lightTile, value:figure(t.lightNotNeeded), caption:t.lightLongDay(fmt.duration(times.dayMinutes)), route});
-  return tile({label:t.lightTile, value:figure(fmt.time(light.from) + '–' + fmt.time(light.to)),
+  if (!light) return tile({label:t.lightTile, value:figure(t.lightNotNeeded), caption:t.lightLongDay(fmt.duration(times.dayMinutes)), route, icon:'bulb', tone:'egg'});
+  return tile({label:t.lightTile, icon:'bulb', tone:'egg', value:figure(fmt.time(light.from) + '–' + fmt.time(light.to)),
     caption:t.lightFor(target), route});
 }
 
@@ -251,17 +253,17 @@ export function start(ctx) {
   const {settings} = derived;
   const last = settings.lastExport;
   const due = daysBetween(last ?? settings.createdAt.slice(0, 10), today) > 30;
-  const tiles = [flockTile(ctx), eggTile(ctx), useTile(ctx), ...derived.rearing.map(cohort => rearingTile(cohort, ctx)),
-    costTile(ctx)].filter(Boolean);
+  const year = today.slice(0, 4);
   const used = derived.batches.length || derived.eggs.length;
+  const tiles = [flockTile(ctx), ...derived.rearing.map(cohort => rearingTile(cohort, ctx)), costTile(ctx),
+    used ? tile({label:t.summaryTile, value:html(year), caption:t.summaryLine, route:'year', icon:'chart'}) : ''].filter(Boolean);
   return {title:fmt.capital(fmt.headingDate(today)), large:true, body:`<div class="stack">
     ${sunLines(settings, today)}
     ${nativeNotices(ctx)}
-    ${nextMixHero(ctx)}${needsStrip(ctx)}
+    ${nextMixHero(ctx)}${eggCard(ctx, 'start')}${needsStrip(ctx)}
     <div class="tiles">${tiles.join('')}</div>
     ${suppliesCard(ctx)}
-    ${due ? strip({title:t.backupShort, line:last ? t.backupDue : t.backupNever, action:'backup', label:t.makeBackup, tone:'info'}) : ''}
-    ${used ? '<div>' + textLink(t.yearLink(today.slice(0, 4)), 'year', 'chart') + '</div>' : ''}</div>`,
+    ${due ? strip({title:t.backupShort, line:last ? t.backupDue : t.backupNever, action:'backup', label:t.makeBackup, tone:'info'}) : ''}</div>`,
     action(action) { if (action === 'backup') return ctx.exportBackup(true); }};
 }
 
@@ -271,7 +273,8 @@ function activeHero(ctx) {
   const {active, openStatus, mixed, openMass} = ctx.derived;
   const today = ctx.today;
   const mixButton = link(t.mix, 'mix', 'filled', 'plus');
-  if (!active) return hero({label:t.remainingMix, value:'—', caption:t.noMixInUse, after:`<div class="hero-buttons">${mixButton}</div>`});
+  if (!active) return hero({label:t.remainingMix, value:'—', caption:t.noMixInUse, after:`<div class="hero-buttons">${mixButton}</div>`,
+    silo:true, bar:[0, 1], tone:'mix'});
   const {batch} = active;
   // Liczba i pasek: wszystkie niezakończone partie razem. Daty i dzień karmienia: partia, z której kury jedzą teraz.
   const base = openMass;
@@ -284,7 +287,7 @@ function activeHero(ctx) {
   const caption = [t.recipeIs(batch.recipeName), t.batchPrepared(fmt.listDate(batch.date, today)), gone ? t.mixGone : '',
     queuedText(openStatus)].filter(Boolean).join(' · ');
   return hero({label:t.remainingMix, value:figure(fmt.mass(remaining)) + '<span class="of">' + html(t.of(fmt.mass(base))) + '</span>',
-    sides, bar:[remaining, base], caption, low:gone, route:'batch/' + batch.id,
+    sides, bar:[remaining, base], caption, low:gone, route:'batch/' + batch.id, silo:true, tone:'mix',
     after:`<div class="hero-buttons">${mixButton}${link(t.finishBatch, 'finish/' + batch.id, 'tonal')}</div>
       <div class="hero-buttons">${link(t.checkBatch, 'check/' + batch.id, 'text', 'edit')}</div>`});
 }
@@ -310,7 +313,7 @@ function recipeRows(ctx) {
     const composition = recipeComposition(recipe, ingredients);
     const cost = mixtureCost([...composition.items, ...composition.additives]);
     const sub = [fmt.ingredientCount(recipe.items.length), cost.kind === 'full' ? perKg(cost.perKg) : ''].filter(Boolean).join(' · ');
-    return line({title:recipe.name, sub:html(sub), route:'recipe/' + recipe.id,
+    return line({title:recipe.name, sub:html(sub), route:'recipe/' + recipe.id, icon:'recipe', tone:recipe.current ? 'mix' : 'neutral',
       after:recipe.current ? '<span class="tag">' + t.currentShort + '</span>' : ''});
   }).join('');
 }
@@ -323,7 +326,7 @@ function batchRows(ctx) {
   return batches.map(batch => {
     const finished = isFinished(batch, today);
     const planned = batch.start > today;
-    let title, sub, tag = '';
+    let title, sub, tag = '', inUse = false;
     if (finished) {
       const result = batchResult(batch);
       title = batchRange(batch, today);
@@ -332,10 +335,12 @@ function batchRows(ctx) {
       title = t.fromDate(fmt.listDate(batch.start, today));
       const waiting = queued.has(batch.id);
       tag = planned ? t.statusPlannedShort : waiting ? t.statusQueuedShort : t.statusOpenShort;
+      inUse = !planned && !waiting;
       sub = [batch.recipeName, planned || waiting ? '' : t.feedingDayN(fmt.number(feedingDay(batch, today))),
         batch.portions > 1 ? t.portionsShort(fmt.portionCount(batch.portions)) : ''];
     }
-    return line({title, tag, sub:html(sub.filter(Boolean).join(' · ')), value:html(fmt.mass(batchBaseMass(batch))), route:'batch/' + batch.id});
+    return line({title, tag, sub:html(sub.filter(Boolean).join(' · ')), value:html(fmt.mass(batchBaseMass(batch))), route:'batch/' + batch.id,
+      icon:'sack', tone:finished ? 'neutral' : 'mix', solid:inUse});
   }).join('');
 }
 
@@ -345,8 +350,8 @@ export function feed(ctx) {
   return {title:t.feed, body:`<div class="stack">
     ${activeHero(ctx)}
     <div class="tiles">
-      ${tile({label:t.lasts100, value:lasts, caption:model.fromHistory ? t.atCurrentUse : t.fromSettingsShort})}
-      ${tile({label:t.dailyTile, value:figure(fmt.number(model.daily / 1000, 1), 'kg'), caption:useBasis(model)})}
+      ${tile({label:t.lasts100, icon:'calendar', value:lasts, caption:model.fromHistory ? t.atCurrentUse : t.fromSettingsShort})}
+      ${tile({label:t.dailyTile, icon:'sack', value:figure(fmt.number(model.daily / 1000, 1), 'kg'), caption:useBasis(model)})}
     </div>
     ${usageChart(ctx)}
     ${listCard(t.recipes, recipeRows(ctx), headLink(t.newFemale, 'recipe-form'))}
@@ -362,8 +367,8 @@ function costTiles(cost, settings, {batch = false, consumed = 0, free = []} = {}
   if (cost.kind === 'partial') return strip({title:t.cost, line:t.costPartial, tone:'info'});
   const tiles = [];
   const ready = settings.readyPrice;
-  if (batch) tiles.push(tile({label:t.costBatch, value:figure(zloty(cost.cents), 'zł'), caption:perKg(cost.perKg) + freeNote(free)}));
-  else tiles.push(tile({label:t.cost100, value:figure(zloty(cost.perKg * 100), 'zł'), caption:perKg(cost.perKg) + freeNote(free)}));
+  if (batch) tiles.push(tile({label:t.costBatch, icon:'coins', value:figure(zloty(cost.cents), 'zł'), caption:perKg(cost.perKg) + freeNote(free)}));
+  else tiles.push(tile({label:t.cost100, icon:'coins', value:figure(zloty(cost.perKg * 100), 'zł'), caption:perKg(cost.perKg) + freeNote(free)}));
   if (ready !== null) {
     const mass = batch ? consumed : 100000;
     if (mass > 0) {
@@ -389,7 +394,7 @@ export function recipeView(ctx, id) {
   const extra = [recipe.items.length > 1 ? textLink(t.reorder, 'recipe-order/' + id) : '',
     recipe.current ? '' : button(t.setCurrent, 'current', 'text', 'check')].filter(Boolean).join('');
   return {title:recipe.name, parent:'feed', edit:'recipe-form/' + id, body:`<div class="stack">
-    ${hero({label:recipe.current ? t.recipe + ' · ' + t.currentShort : t.recipe, value:figure(fmt.ingredientCount(recipe.items.length)),
+    ${hero({media:icon('recipe'), tone:recipe.current ? 'mix' : 'neutral', label:recipe.current ? t.recipe + ' · ' + t.currentShort : t.recipe, value:figure(fmt.ingredientCount(recipe.items.length)),
       sides:cost.kind === 'full' ? [side('', perKg(cost.perKg))] : [], after:`<div class="hero-action">${link(t.mix, 'mix/' + id, 'filled', 'plus')}</div>`})}
     ${recipe.notes ? '<section class="card"><p class="notes">' + html(recipe.notes) + '</p></section>' : ''}
     ${listCard(t.composition100, rows)}
@@ -427,7 +432,7 @@ export function batchView(ctx, id, fromEventId) {
   const caption = [t.mixedShort(fmt.listDate(batch.date, today)), batch.portions > 1 ? t.portionsShort(fmt.portionCount(batch.portions)) : '',
     result.finished ? '' : additivesText(batch), leftover, check].filter(Boolean).join(' · ');
   const merge = mergeWith.map(row => button(t.mergeWith(fmt.listDate(row.date, today), fmt.mass(batchBaseMass(row))), 'merge:' + row.id, 'tonal')).join('');
-  const tiles = result.daily != null ? tile({label:t.dailyTile, value:figure(fmt.number(result.daily / 1000, 1), 'kg'),
+  const tiles = result.daily != null ? tile({label:t.dailyTile, icon:'sack', value:figure(fmt.number(result.daily / 1000, 1), 'kg'),
     caption:result.birds > 0 ? t.perBirdShort(fmt.number(result.daily / result.birds, 0)) : ''}) : '';
   const items = batch.items.map(item => {
     const extra = item.additive || item.oil;
@@ -436,7 +441,8 @@ export function batchView(ctx, id, fromEventId) {
     return line({title:item.name, strong:false, sub:extra ? html(t.additiveShort) : '', value:html(shown)});
   }).join('');
   return {title:t.batch, subtitle:batch.recipeName, parent, edit:'batch-form/' + id, body:`<div class="stack">
-    ${hero({label, value, sides:sides.filter(Boolean), bar, caption})}
+    ${hero({label, value, sides:sides.filter(Boolean), bar, caption, silo:Boolean(bar), media:bar ? '' : icon('sack'),
+      tone:result.finished ? 'neutral' : 'mix'})}
     ${tiles ? '<div class="tiles">' + tiles + '</div>' : ''}
     ${costTiles(result.cost, ctx.derived.settings, {batch:true, consumed:result.consumed, free:result.freeItems})}
     ${listCard(t.batchContent, items)}
@@ -469,10 +475,10 @@ function stockLine(ctx, {ingredient, grams, known, outlook}) {
   else if (!outlook) notes.push(html(t.outsideRecipe));
   if (isAdditive(ingredient)) notes.push(html(t.additiveShort));
   return `<a class="s-row${low ? ' s-row--low' : ''}" href="#ingredient/${html(ingredient.id)}">
-    <span class="s-top"><b class="grow">${html(ingredient.name)}</b>
+    ${badge(low ? 'warn' : 'package', low ? 'low' : 'neutral')}<span class="s-body"><span class="s-top"><b class="grow">${html(ingredient.name)}</b>
       <span class="s-val">${known ? html(amount(grams, ingredient)) : '—'}</span>${icon('next')}</span>
     <small>${notes.join(' · ')}</small>
-    ${outlook && grams >= 0 ? `<progress class="s-bar" aria-hidden="true" value="${Math.min(outlook.days, HORIZON)}" max="${HORIZON}"></progress>` : ''}</a>`;
+    ${outlook && grams >= 0 ? `<progress class="s-bar" aria-hidden="true" value="${Math.min(outlook.days, HORIZON)}" max="${HORIZON}"></progress>` : ''}</span></a>`;
 }
 
 export function warehouse(ctx) {
@@ -518,11 +524,13 @@ export function ingredientView(ctx, id) {
     const sub = [fmt.listDate(event.date, ctx.today), batch ? batch.recipeName : price, event.type === 'batch' ? '' : event.notes]
       .filter(Boolean).join(' · ');
     return line({title:t.movementNames[event.type], strong:false, sub:html(sub), value:html(signedAmount(event.grams, ingredient)),
-      plus:event.grams > 0, route:'movement-detail/' + event.id});
+      plus:event.grams > 0, route:'movement-detail/' + event.id,
+      icon:event.type === 'batch' ? 'sack' : event.type === 'correction' ? 'edit' : event.grams > 0 ? 'plus' : 'minus',
+      tone:event.type === 'batch' ? 'mix' : 'neutral'});
   }).join('');
   return {title:ingredient.name, parent:'stock', edit:'ingredient-form/' + id, body:`<div class="stack">
     ${hero({label:t.stockLabel, value:known ? figure(amount(grams, ingredient)) : '—', sides, low,
-      bar:forecast ? [Math.min(outlook.days, HORIZON), HORIZON] : null, caption})}
+      bar:forecast ? [Math.min(outlook.days, HORIZON), HORIZON] : null, caption, media:icon(low ? 'warn' : 'package'), tone:low ? 'low' : 'neutral'})}
     <div class="chip-row">${known ? link(t.add, 'movement/add/' + id, 'tonal', 'plus') + link(t.correctionShort, 'movement/correction/' + id, 'chip') +
       link(t.withdrawalShort, 'movement/withdrawal/' + id, 'chip') : link(t.enterState, 'movement/correction/' + id, 'tonal', 'plus')}</div>
     ${forecast ? needTiles(ctx, item) : ''}
@@ -597,8 +605,8 @@ export function coopView(ctx, part) {
   return {title:t.coop, body:`<div class="stack">
     <div class="segment-tabs" role="tablist">${tabs}</div>
     <div class="coop-pages" id="coop-pages">
-      <section class="coop-page" aria-label="${html(t.hens)}"${index === 0 ? '' : ' inert'}>${flockBody(ctx)}</section>
-      <section class="coop-page" aria-label="${html(t.eggs)}"${index === 1 ? '' : ' inert'}>${eggsBody(ctx, 'flock')}</section>
+      <section class="coop-page tone-hen" aria-label="${html(t.hens)}"${index === 0 ? '' : ' inert'}>${flockBody(ctx)}</section>
+      <section class="coop-page tone-egg" aria-label="${html(t.eggs)}"${index === 1 ? '' : ' inert'}>${eggsBody(ctx, 'flock')}</section>
     </div></div>`,
     mount() {
       pages = document.getElementById('coop-pages');
@@ -624,18 +632,20 @@ function flockBody(ctx) {
   const cohorts = ctx.derived.cohorts.slice().sort(latestFirst);
   const {flock, rearing} = ctx.derived;
   const top = cohorts.length
-    ? hero({label:t.inCoop, value:figure(fmt.birds(flock.total)), sides:flockParts(flock).map(sideCount)})
-    : hero({label:t.inCoop, value:'—', caption:t.addFirstCohort, after:`<div class="hero-action">${link(t.addCohort, 'cohort-form', 'filled', 'plus')}</div>`});
+    ? hero({label:t.inCoop, value:figure(fmt.birds(flock.total)), sides:['<span>' + html(flockParts(flock).join(' · ')) + '</span>'],
+      media:icon('hen'), tone:'hen'})
+    : hero({label:t.inCoop, value:'—', caption:t.addFirstCohort, media:icon('hen'), tone:'hen',
+      after:`<div class="hero-action">${link(t.addCohort, 'cohort-form', 'filled', 'plus')}</div>`});
   const rows = cohorts.map(cohort => {
     const counts = cohortCounts(cohort, ctx.data.cohortChanges, ctx.today);
     return line({title:cohort.name, sub:html(cohortSub(cohort, counts, ctx.today)),
-      value:html(fmt.birds(counts.hens + counts.roosters)), route:'cohort/' + cohort.id});
+      value:html(fmt.birds(counts.hens + counts.roosters)), route:'cohort/' + cohort.id, icon:'hen', tone:'hen'});
   }).join('');
   const {model, settings} = ctx.derived;
   const weeks = settings.layingWeeks ?? defaultLayingWeeks;
   const info = cohorts.length ? `<div class="tiles">
-    ${tile({label:t.feedPerBird, value:model.perBird != null ? figure(fmt.number(model.perBird, 0), 'g') : '—', route:'feed'})}
-    ${tile({label:t.layers, value:figure(fmt.birds(layingHens(ctx.data.cohorts, ctx.data.cohortChanges, ctx.today, weeks)))})}</div>` : '';
+    ${tile({label:t.layers, icon:'egg', tone:'hen', value:figure(fmt.birds(layingHens(ctx.data.cohorts, ctx.data.cohortChanges, ctx.today, weeks)))})}
+    ${tile({label:t.feedPerBird, icon:'sack', tone:'mix', value:model.perBird != null ? figure(fmt.number(model.perBird, 0), 'g') : '—', route:'feed'})}</div>` : '';
   const tiles = rearing.map(cohort => rearingTile(cohort, ctx)).join('');
   return `<div class="stack">
     ${top}${info}
@@ -652,6 +662,7 @@ function historyRows(ctx, cohort) {
     const text = counted[event.sex ?? 'hens'](event.count);
     const value = kind === 'add' ? '+' + text : kind === 'loss' ? '−' + text : t.correctionRow(fmt.birds(event.count));
     return line({title:fmt.fullDate(event.date), strong:false, sub:html(event.notes), value:html(value), plus:kind === 'add',
+      icon:kind === 'add' ? 'plus' : kind === 'loss' ? 'minus' : 'edit', tone:'hen',
       route:kind === 'correction' ? '' : 'change/' + cohort.id + '/' + event.id});
   }).join('');
 }
@@ -677,12 +688,12 @@ export function cohortView(ctx, id) {
     const lost = [rearing.infertile ? t.infertileCount(fmt.number(rearing.infertile)) : '',
       rearing.dead ? t.deadCount(fmt.number(rearing.dead)) : ''].filter(Boolean).join(' · ');
     return {title:cohort.name, subtitle:t.methods[rearing.method], parent:'flock', edit:'rearing-form/' + id, body:`<div class="stack">
-      ${hero({label:late || state.early ? t.incubation : t.toHatchLabel, value, low:late,
+      ${hero({label:late || state.early ? t.incubation : t.toHatchLabel, value, low:late, media:icon('egg'), tone:'hen',
         sides:[side(t.dayWord, fmt.number(state.day), t.of21), side(t.day21, fmt.shortDate(state.due, today))],
-        bar:[Math.min(state.day, 21), 21], caption:t.hatchWindow})}
+        caption:t.hatchWindow})}
       <div class="tiles">
-        ${tile({label:t.setShort, value:figure(fmt.eggs(rearing.eggs)), caption:fmt.listDate(rearing.setDate, today)})}
-        ${tile({label:t.leftShort, value:figure(fmt.eggs(state.eggsLeft)), caption:lost})}
+        ${tile({label:t.setShort, icon:'egg', tone:'hen', value:figure(fmt.eggs(rearing.eggs)), caption:fmt.listDate(rearing.setDate, today)})}
+        ${tile({label:t.leftShort, icon:'egg', tone:'hen', value:figure(fmt.eggs(state.eggsLeft)), caption:lost})}
       </div>
       <div class="hero-action">${link(t.enterHatched, 'hatch/' + id, 'filled')}</div></div>`};
   }
@@ -691,13 +702,13 @@ export function cohortView(ctx, id) {
   if (stage === 'chicks') {
     const caption = [(hatched ? t.hatchedOn : t.boughtOn)(fmt.listDate(cohort.date, today)), hatchInfo(rearing)].filter(Boolean).join(' · ');
     return {title:cohort.name, subtitle:t.chicks, parent:'flock', edit:'rearing-form/' + id, body:`<div class="stack">
-      ${hero({label:t.chicks, value:figure(fmt.birds(counts.young)), caption,
+      ${hero({label:t.chicks, value:figure(fmt.birds(counts.young)), caption, media:icon('hen'), tone:'hen',
         sides:[sideCount(fmt.weeks(weeksOld(cohort, today))),
           rearing.feedFrom ? side(t.mixFrom, fmt.listDate(rearing.feedFrom, today)) : side(t.feedWord, t.boughtWord)]})}
       <div class="chip-row">${rearing.feedFrom ? '' : link(t.switchFeed, 'feed-switch/' + id, 'tonal')}
         ${link(t.moveToFlock, 'transfer/' + id, 'tonal')}${link(t.lossButton, 'change/' + id + '/loss', 'chip')}</div>
       ${listCard(t.changes, historyRows(ctx, cohort) + line({title:fmt.fullDate(cohort.date), strong:false,
-        sub:html((hatched ? t.hatchedRow : t.startedRow).toLowerCase()), value:html(fmt.chicks(rearing.chicks))}))}</div>`};
+        sub:html((hatched ? t.hatchedRow : t.startedRow).toLowerCase()), value:html(fmt.chicks(rearing.chicks)), icon:'egg', tone:'hen'}))}</div>`};
   }
   const age = fmt.age(cohortAge(cohort, today));
   const origin = rearing
@@ -706,15 +717,16 @@ export function cohortView(ctx, id) {
   const sides = [...[counts.hens ? fmt.hens(counts.hens) : '', counts.roosters ? fmt.roosters(counts.roosters) : ''].filter(Boolean).map(sideCount),
     cohort.mark ? side('', cohort.mark) : ''].filter(Boolean);
   const firstRow = line({title:fmt.fullDate(cohort.joined ?? cohort.date), strong:false,
-    sub:html(rearing ? t.movedRow : hatched ? t.hatchedRow.toLowerCase() : t.boughtRow), value:html(hensRoosters(cohort)), plus:true});
+    sub:html(rearing ? t.movedRow : hatched ? t.hatchedRow.toLowerCase() : t.boughtRow), value:html(hensRoosters(cohort)), plus:true,
+    icon:'plus', tone:'hen'});
   return {title:cohort.name, parent:'flock', edit:'cohort-form/' + id, body:`<div class="stack">
-    ${hero({label:t.inCohort, value:figure(fmt.birds(counts.hens + counts.roosters)), sides,
+    ${hero({label:t.inCohort, value:figure(fmt.birds(counts.hens + counts.roosters)), sides, media:icon('hen'), tone:'hen',
       caption:[...origin, t.nowAge(age)].filter(Boolean).join(' · ')})}
     ${cohort.notes ? '<section class="card"><p class="notes">' + html(cohort.notes) + '</p></section>' : ''}
     ${changeButtons(id)}
     ${listCard(t.changes, historyRows(ctx, cohort) + firstRow +
       (rearing ? line({title:fmt.fullDate(cohort.date), strong:false, sub:html((hatched ? t.hatchedRow : t.startedRow).toLowerCase()),
-        value:html(fmt.chicks(rearing.chicks))}) : ''))}</div>`};
+        value:html(fmt.chicks(rearing.chicks)), icon:'egg', tone:'hen'}) : ''))}</div>`};
 }
 
 // ───────────── Jajka ─────────────
@@ -726,11 +738,16 @@ const last30 = (ctx, today = ctx.today) => eggPeriod(ctx.data, ctx.derived, addD
 const perDay = stats => fmt.number(stats.perDay, 0);
 const rateText = stats => fmt.number(stats.rate * 100) + '%';
 
-// Kafelek na Starcie: dotknięcie od razu otwiera wpis dzisiejszych jaj. „dziś: 12 ✓” albo „dziś: —”.
 // Kafelek na Starcie: średnia z 30 dni; dotknięcie otwiera Kurnik › Jajka (tam wpis i dzisiejsza liczba).
-function eggTile(ctx) {
+// 2.4: karta jaj (Start i Kurnik › Jajka): dzisiejsza liczba, średnia z 30 dni, jajko z plusem – wpis albo poprawka dzisiejszego.
+function eggCard(ctx, from) {
+  const today = ctx.derived.eggs.find(row => row.date === ctx.today);
   const stats = last30(ctx);
-  return tile({label:t.eggsPerDayStart, value:stats.days ? figure(perDay(stats)) : '—', route:'flock/eggs'});
+  const average = stats.days ? t.averageDaily(perDay(stats)) + (from === 'start' ? '' : ' · ' + t.last30Days) : '';
+  return hero({label:t.widget.eggsToday, value:today ? html(fmt.number(today.count)) : '–',
+    sides:average ? ['<span>' + html(average) + '</span>'] : [], caption:from !== 'start' && !stats.days ? t.eggsHelp : '',
+    media:eggGlyph(), tone:'egg', route:from === 'start' ? 'flock/eggs' : '',
+    aside:eggButton('egg-form/' + (today ? today.id : 'new') + '/' + from, today ? t.editTodayEggs : t.enterTodayEggs)});
 }
 
 // Osobny ekran jaj (stary adres eggs/…): ta sama treść co część Jajka w zakładce Kurnik.
@@ -741,30 +758,24 @@ export function eggsView(ctx, origin) {
 
 function eggsBody(ctx, from) {
   const entries = ctx.derived.eggs;
-  const today = entries.find(row => row.date === ctx.today);
   const stats = last30(ctx);
-  // Jeden przycisk na całą szerokość: wpis albo poprawka dzisiejszej liczby.
-  const action = `<div class="hero-action">${link(today ? t.editTodayEggs : t.enterTodayEggs, 'egg-form/' + (today ? today.id : 'new') + '/' + from,
-    today ? 'tonal' : 'filled', today ? 'edit' : 'plus')}</div>`;
-  const top = hero({label:t.eggsPerDay30, value:stats.days ? figure(perDay(stats)) : '—',
-    sides:today ? [side(t.todayWord, fmt.number(today.count))] : [],
-    caption:stats.days ? '' : t.eggsHelp, after:action});
+  const top = eggCard(ctx, from);
   const light = lightTile(ctx, from);
   const tiles = stats.days || light ? `<div class="tiles">${stats.days ? `
-    ${tile({label:t.layRate, value:stats.rate != null ? figure(rateText(stats)) : '—',
+    ${tile({label:t.layRate, icon:'egg', tone:'egg', value:stats.rate != null ? figure(rateText(stats)) : '—',
       caption:stats.rate != null ? t.henAverage(fmt.hens(stats.hens), fmt.number(ctx.derived.settings.layingWeeks ?? defaultLayingWeeks))
         : t.addHens})}
-    ${tile({label:t.mixPerEgg, value:stats.perEgg != null ? figure(fmt.money(stats.perEgg)) : '—',
+    ${tile({label:t.mixPerEgg, icon:'coins', tone:'egg', value:stats.perEgg != null ? figure(fmt.money(stats.perEgg)) : '—',
       caption:stats.perEgg != null ? t.fromUseAndPrices : t.noPrices})}` : ''}${light}</div>` : '';
   const months = eggMonths(entries);
   const monthRows = months.map(({month, from: start, to}) => {
     const row = eggPeriod(ctx.data, ctx.derived, start, to);
     const sub = [t.daysEntered(fmt.number(row.days)), row.rate != null ? rateText(row) : '',
       row.perEgg != null ? t.perEggShort(fmt.money(row.perEgg)) : ''].filter(Boolean).join(' · ');
-    return line({title:fmt.monthName(month), sub:html(sub), value:html(perDay(row) + ' ' + t.perDayUnit)});
+    return line({title:fmt.monthName(month), sub:html(sub), value:html(perDay(row) + ' ' + t.perDayUnit), icon:'calendar', tone:'egg'});
   }).join('');
   const entryRows = entries.slice(0, 10).map(row => line({title:fmt.fullDate(row.date), strong:false,
-    value:html(fmt.eggs(row.count)), route:'egg-form/' + row.id + '/' + from})).join('');
+    value:html(fmt.eggs(row.count)), route:'egg-form/' + row.id + '/' + from, icon:'egg', tone:'egg'})).join('');
   return `<div class="stack">
     ${top}${tiles}
     ${months.length > 1 ? listCard(t.byMonth, monthRows) : ''}
@@ -792,31 +803,51 @@ export function yearView(ctx, year) {
   const eggs = sum.eggs;
   const flockCaption = t.yearFlockLine(fmt.number(sum.added), fmt.number(sum.lost));
   const tiles = [
-    tile({label:t.yearMixCost, value:costValue, caption:costCaption}),
-    sum.purchases ? tile({label:t.yearPurchases, value:figure(zloty(sum.bought), 'zł'), caption:t.yearPurchasesLine}) : '',
-    eggs.days ? tile({label:t.yearEggs, value:figure(fmt.eggs(eggs.eggs)),
+    eggs.days ? tile({label:t.yearEggs, icon:'egg', tone:'egg', tint:true, value:figure(fmt.eggs(eggs.eggs)),
       caption:t.yearEggsLine(fmt.number(eggs.days), fmt.number(eggs.perDay, 0))}) : '',
-    eggs.days ? tile({label:t.yearLayRate, value:eggs.rate != null ? figure(fmt.number(eggs.rate * 100) + '%') : '—',
+    eggs.days ? tile({label:t.yearLayRate, icon:'egg', tone:'egg', tint:true, value:eggs.rate != null ? figure(fmt.number(eggs.rate * 100) + '%') : '—',
       caption:eggs.hens != null ? t.henAverage(fmt.hens(eggs.hens), fmt.number(ctx.derived.settings.layingWeeks ?? defaultLayingWeeks)) : ''}) : '',
-    eggs.days ? tile({label:t.yearPerEgg, value:eggs.perEgg != null ? figure(fmt.money(eggs.perEgg)) : '—',
+    eggs.days ? tile({label:t.yearPerEgg, icon:'coins', tone:'egg', tint:true, value:eggs.perEgg != null ? figure(fmt.money(eggs.perEgg)) : '—',
       caption:eggs.perEgg != null ? t.fromUseAndPrices : t.noPrices}) : '',
-    tile({label:t.yearFlock, value:figure(fmt.birds(sum.flock.total)),
-      caption:(shown === current ? t.yearNow : t.yearAtEnd) + ' · ' + flockCaption})
+    tile({label:t.yearFlock, icon:'hen', tone:'hen', tint:true, value:figure(fmt.birds(sum.flock.total)),
+      caption:(shown === current ? t.yearNow : t.yearAtEnd) + ' · ' + flockCaption}),
+    tile({label:t.yearMixCost, icon:'coins', tone:'mix', tint:true, value:costValue, caption:costCaption}),
+    sum.purchases ? tile({label:t.yearPurchases, icon:'package', tone:'neutral', tint:true, value:figure(zloty(sum.bought), 'zł'), caption:t.yearPurchasesLine}) : ''
   ].filter(Boolean);
   const months = sum.months.map(row => {
     const cost = row.batches && row.priced ? zloty(row.cents) + ' zł' : '';
     const sub = [row.batches ? t.yearMonthLine(fmt.mass(row.mixed), cost) : '',
       row.eggs.days ? t.daysEntered(fmt.number(row.eggs.days)) : ''].filter(Boolean).join(' · ');
-    return line({title:fmt.monthName(row.month), sub:html(sub),
+    return line({title:fmt.monthName(row.month), sub:html(sub), icon:'calendar', tone:'neutral',
       value:row.eggs.days ? html(fmt.number(row.eggs.perDay, 0) + ' ' + t.perDayUnit) : ''});
   }).join('');
   return {title, parent:'start', body:`<div class="stack">
     ${navigation}
-    ${hero({label:t.yearMixed, value:sum.batches ? figure(fmt.mass(sum.mixed)) : '—',
+    ${hero({label:t.yearMixed, value:sum.batches ? figure(fmt.mass(sum.mixed)) : '—', media:icon('sack'), tone:'mix',
       sides:sum.batches ? [sideCount(fmt.batchCount(sum.batches))] : []})}
     <div class="tiles">${tiles.join('')}</div>
+    ${yearChart(sum)}
     ${months ? listCard(t.yearMonths, months) : ''}
     <p class="muted">${html(t.yearHelp)}</p></div>`};
+}
+
+// Miesiące roku: jaja dziennie (bursztyn) i zmieszana mieszanka (zieleń) obok siebie, każde w swojej skali.
+function yearChart(sum) {
+  const rows = sum.months;
+  if (!rows.some(row => row.eggs.days || row.batches)) return '';
+  const byMonth = new Map(rows.map(row => [Number(row.month.slice(5, 7)), row]));
+  const maxEggs = Math.max(1, ...rows.map(row => row.eggs.days ? row.eggs.perDay : 0));
+  const maxMix = Math.max(1, ...rows.map(row => row.mixed || 0));
+  const bars = Array.from({length:12}, (_, i) => {
+    const row = byMonth.get(i + 1);
+    const eggs = row?.eggs.days ? row.eggs.perDay / maxEggs * 100 : 0;
+    const mix = row?.mixed ? row.mixed / maxMix * 100 : 0;
+    return `<span><i class="e" style="height:${eggs.toFixed(0)}%"></i><i class="m" style="height:${mix.toFixed(0)}%"></i></span>`;
+  }).join('');
+  const letters = t.monthLetters.map(letter => `<span>${letter}</span>`).join('');
+  return `<section class="card year-chart"><h2 class="list-title">${html(t.yearChartTitle)}</h2>
+    <div class="year-bars" role="img" aria-label="${html(t.yearChartLabel)}">${bars}</div><div class="year-months" aria-hidden="true">${letters}</div>
+    <div class="legend"><span><i style="background:var(--egg)"></i>${html(t.yearChartEggs)}</span><span><i style="background:var(--mix)"></i>${html(t.yearChartMix)}</span></div></section>`;
 }
 
 export function missing(parent = 'start') {

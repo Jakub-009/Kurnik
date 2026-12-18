@@ -1,0 +1,209 @@
+/* 2.4 – nowy wygląd całej aplikacji (język widżetu). Ładowany po pozostałych arkuszach, więc nadpisuje stare reguły.
+   Kolor oznacza moduł: zieleń – mieszanka, bursztyn – jaja, brąz – kury, czerwień – mało / pilne. Magazyn neutralny.
+   Komponenty biorą kolor z --accent*, a klasa tone-* (karta, wiersz, ekran) ustawia go na kolor modułu.
+   Pola i przyciski bez obramowań: białe na kremowym tle, w ciemnym motywie – jaśniejsze na ciemnym. */
+
+:root {
+  --mix: #2E6B36; --mix-soft: #DCEAD5; --on-mix: #FFFFFF; --mix-ink: #2E6B36;
+  --egg: #C9772B; --egg-soft: #F7E8D7; --on-egg: #FFFFFF; --egg-ink: #A65300;
+  --hen: #7A4A2B; --hen-soft: #EFE1D5; --on-hen: #FFFFFF; --hen-ink: #6E4125;
+  --low: #BA1A1A; --low-soft: #FBE3DF; --low-ink: #A31616;
+  --neutral-soft: #EDE8DD; --line: #ECE7DB; --track: #E7E2D6;
+  --accent: var(--mix); --accent-soft: var(--mix-soft); --on-accent: var(--on-mix); --accent-ink: var(--mix-ink);
+  --radius-card: 22px; --radius-tile: 18px; --radius-field: 14px;
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+:root[data-theme="dark"] {
+  --mix: #8FD18F; --mix-soft: #2A3A29; --on-mix: #0B2810; --mix-ink: #8FD18F;
+  --egg: #F2A96B; --egg-soft: #3A3027; --on-egg: #2A1606; --egg-ink: #F2A96B;
+  --hen: #D2A17C; --hen-soft: #3A2D24; --on-hen: #2A160A; --hen-ink: #D2A17C;
+  --low: #FFB4AB; --low-soft: #4A2523; --low-ink: #FFB4AB;
+  --neutral-soft: #2A2E28; --line: #2A2E28; --track: #2E322C;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mix: #8FD18F; --mix-soft: #2A3A29; --on-mix: #0B2810; --mix-ink: #8FD18F;
+    --egg: #F2A96B; --egg-soft: #3A3027; --on-egg: #2A1606; --egg-ink: #F2A96B;
+    --hen: #D2A17C; --hen-soft: #3A2D24; --on-hen: #2A160A; --hen-ink: #D2A17C;
+    --low: #FFB4AB; --low-soft: #4A2523; --low-ink: #FFB4AB;
+    --neutral-soft: #2A2E28; --line: #2A2E28; --track: #2E322C;
+  }
+}
+.tone-mix { --accent: var(--mix); --accent-soft: var(--mix-soft); --on-accent: var(--on-mix); --accent-ink: var(--mix-ink); }
+.tone-egg { --accent: var(--egg); --accent-soft: var(--egg-soft); --on-accent: var(--on-egg); --accent-ink: var(--egg-ink); }
+.tone-hen { --accent: var(--hen); --accent-soft: var(--hen-soft); --on-accent: var(--on-hen); --accent-ink: var(--hen-ink); }
+.tone-low { --accent: var(--low); --accent-soft: var(--low-soft); --on-accent: #FFFFFF; --accent-ink: var(--low-ink); }
+.tone-neutral { --accent: var(--muted); --accent-soft: var(--neutral-soft); --on-accent: var(--card); --accent-ink: var(--ink); }
+
+/* ───────────── pasek u góry (pod paskiem stanu telefonu) i nawigacja ───────────── */
+.app-bar { padding-top: var(--safe-top); min-height: calc(var(--app-bar) + var(--safe-top)); }
+.page--form { min-height: 0; }
+.navigation { border-top: 0; box-shadow: 0 -1px 0 var(--line); }
+.tabs a[aria-current] span:first-child { background: var(--mix-soft); color: var(--mix-ink); }
+.tabs a[aria-current] { color: var(--ink); }
+
+/* ───────────── karty ───────────── */
+.hero, .tile, .list, .card { border-radius: var(--radius-card); box-shadow: none; background: var(--card); }
+.tile { border-radius: var(--radius-tile); gap: 4px; min-height: 0; padding: 14px; }
+.list { overflow: clip; }
+.stack { gap: 10px; }
+.tiles { gap: 10px; }
+.hero { padding: 16px; gap: 12px; }
+.hero-value { font-weight: 700; letter-spacing: -.025em; }
+.tile-value { font-weight: 700; letter-spacing: -.015em; font-size: 1.5rem; }
+.hero-label, .tile-label, .list-title { font-weight: 500; }
+.hero-bar::-webkit-progress-value { background: var(--accent); }
+.hero-bar::-moz-progress-bar { background: var(--accent); }
+.hero-bar, .hero-bar::-webkit-progress-bar { background: var(--track); }
+
+/* Karta z silosem albo dużą ikoną po lewej */
+.hero--media .hero-link { display: flex; align-items: stretch; gap: 14px; }
+.hero--media .hero-body { display: grid; align-content: center; gap: 8px; flex: 1; min-width: 0; }
+.hero--media .hero-top { flex-direction: column; align-items: flex-start; gap: 4px; }
+.hero--media .hero-side { justify-items: start; text-align: start; margin: 0; padding: 0; gap: 0; font-size: .875rem; white-space: normal; }
+.hero--media .hero-side b { font-size: .875rem; }
+.hero--silo .hero-side > span:first-child, .hero--silo .hero-side > span:first-child b { color: var(--accent-ink); font-weight: 700; font-size: .9375rem; }
+.hero--media .hero-value { font-size: 2.5rem; }
+.silo { position: relative; flex: 0 0 48px; width: 48px; min-height: 124px; border-radius: 18px; overflow: hidden; background: var(--accent-soft); }
+.silo i { position: absolute; inset: auto 0 0; background: var(--accent); }
+.silo::after { content: ""; position: absolute; right: 7px; top: 0; bottom: 0; width: 7px; opacity: .7;
+  background: linear-gradient(var(--card) 0 0) 0 25% / 7px 2px no-repeat, linear-gradient(var(--card) 0 0) 0 50% / 7px 2px no-repeat,
+    linear-gradient(var(--card) 0 0) 0 75% / 7px 2px no-repeat; }
+.hero--low { --accent: var(--low); --accent-soft: var(--low-soft); --accent-ink: var(--low-ink); }
+.hero--low .hero-value { color: var(--low-ink); }
+.hero-media { display: grid; place-items: center; flex: 0 0 56px; width: 56px; height: 56px; align-self: center; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); }
+.hero-media .icon { width: 28px; height: 28px; flex-basis: 28px; }
+.hero-media .egg-glyph { width: 30px; height: 34px; fill: var(--accent); }
+.hero--aside { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+.hero--aside > :not(.hero-link):not(.egg-button) { grid-column: 1 / -1; }
+.hero--aside .hero-value { font-size: 2.25rem; }
+
+/* Przycisk-jajko z plusem */
+.egg-button { display: grid; place-items: center; width: 48px; height: 56px; margin-right: -4px; border-radius: 50%; text-decoration: none; }
+.egg-button svg { width: 40px; height: 48px; }
+.egg-button .egg-shape { fill: var(--egg); }
+.egg-button .egg-plus { fill: none; stroke: var(--on-egg); stroke-width: 1.9; stroke-linecap: round; }
+.egg-button:active { transform: scale(.94); }
+
+/* Ikona w kółku: wiersze, kafelki */
+.badge { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-ink); }
+.badge .icon { width: 19px; height: 19px; flex-basis: 19px; }
+.badge--solid { background: var(--accent); color: var(--on-accent); }
+.tile > .badge { width: 34px; height: 34px; flex-basis: 34px; margin-bottom: 4px; }
+.tile--tint { background: var(--accent-soft); }
+.tile--tint .tile-value { color: var(--accent-ink); }
+.tile--tint > .badge { background: var(--card); }
+.tile-value--low { color: var(--low-ink); }
+.r-row { gap: 12px; }
+.r-row + .r-row, .s-row + .s-row, .list-row + .list-row { border-top-color: var(--line); }
+.r-row > .icon, .s-row .s-top > .icon:last-child { color: var(--muted); opacity: .7; }
+.r-val.plus { color: var(--accent-ink); }
+
+/* Znaczniki („aktualna”, „w użyciu”, „dodatek”) */
+.tag, .r-row b .tag { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; border-radius: 10px; }
+
+/* ───────────── przyciski, odnośniki ───────────── */
+.button { color: var(--accent-ink); }
+.button--filled { background: var(--accent); color: var(--on-accent); border-radius: 16px; }
+.button--tonal { background: var(--accent-soft); color: var(--accent-ink); border-radius: 16px; }
+.button--danger { color: var(--low-ink); }
+.mini-link { color: var(--accent-ink); }
+.button--chip, .chip, .chip-row .button--chip, .theme-row .chip { border: 0; background: var(--card); border-radius: 14px; color: var(--ink); }
+.chip[aria-pressed="true"], .theme-row .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.icon-button { color: var(--ink); }
+:focus-visible { outline-color: var(--accent); }
+
+/* ───────────── paski ostrzeżeń ───────────── */
+.strip { border-radius: var(--radius-tile); }
+.strip--warn { background: var(--low-soft); color: var(--low-ink); }
+.strip--info { background: var(--mix-soft); color: var(--mix-ink); }
+.short-note, .warning { color: var(--low-ink); }
+
+/* ───────────── Start ───────────── */
+.sun { color: var(--muted); }
+.supply-row--low strong { color: var(--low-ink); }
+
+/* ───────────── Magazyn: ikona, nazwa i stan, prognoza, pasek zapasu ───────────── */
+.s-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 14px 14px; }
+.s-body { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.s-row > small { margin-top: 0; }
+.s-body > small { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; font-size: .8125rem; color: var(--muted); }
+.s-body > small em { font-style: normal; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.s-val { font-weight: 700; font-size: 1.125rem; }
+.s-bar { width: 100%; height: 6px; background: var(--track); }
+.s-bar::-webkit-progress-bar { background: var(--track); }
+.s-bar::-webkit-progress-value { background: var(--mix); }
+.s-bar::-moz-progress-bar { background: var(--mix); }
+.s-row--low small, .s-row--low small em, .s-row--low .s-val { color: var(--low-ink); }
+.s-row--low .s-bar::-webkit-progress-value { background: var(--low); }
+.s-row--low .s-bar::-moz-progress-bar { background: var(--low); }
+.s-row small .icon { color: var(--low-ink); }
+
+/* ───────────── Kurnik: zakładki Kury | Jajka w kolorach części ───────────── */
+.segment-tabs { background: var(--track); border-radius: 16px; }
+.segment-tabs button { border-radius: 12px; }
+.segment-tabs button[aria-selected="true"] { box-shadow: none; }
+.segment-tabs button[data-action="part:0"][aria-selected="true"] { color: var(--hen-ink); }
+.segment-tabs button[data-action="part:1"][aria-selected="true"] { color: var(--egg-ink); }
+
+/* ───────────── wykresy ───────────── */
+.bar-col i { background: var(--accent-soft); }
+.bar-col i.last { background: var(--accent); }
+.chart-bar { fill: var(--accent); }
+.year-chart { display: grid; gap: 8px; }
+.year-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 4px; height: 96px; }
+.year-bars > span { display: flex; align-items: flex-end; justify-content: center; gap: 1px; height: 100%; }
+.year-bars i { display: block; flex: 1; max-width: 10px; min-height: 2px; border-radius: 3px; }
+.year-bars i.e { background: var(--egg); }
+.year-bars i.m { background: var(--mix); }
+.year-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; font-size: .6875rem; color: var(--muted); text-align: center; }
+.legend { display: flex; gap: 14px; font-size: .8125rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* ───────────── formularze: pola bez ramek ───────────── */
+.field input, .field select, .field textarea, .value-row, .segmented span {
+  border: 1px solid transparent; border-radius: var(--radius-field); background-color: var(--card); }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.field [aria-invalid="true"] { border-color: var(--low); box-shadow: 0 0 0 1px var(--low); }
+.field-error { color: var(--low-ink); }
+.number-field input { border-radius: 16px; }
+.segmented input:checked + span { background: var(--accent-soft); color: var(--accent-ink); }
+.value-row .button { color: var(--accent-ink); }
+.switch-row { border-top-color: var(--line); }
+.switch-row input { border-color: var(--track); background: var(--track); }
+.switch-row input::after { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch-row input:checked { background: var(--accent); border-color: var(--accent); }
+.switch-row input:checked::after { background: var(--on-accent); }
+.card h2 .icon { color: var(--accent-ink); }
+.card h2 { font-weight: 600; }
+.error-panel { background: var(--low-soft); color: var(--low-ink); border-radius: var(--radius-field); }
+
+/* Mieszanie: lista do odważenia z okrągłymi znacznikami */
+.checklist-row { border-bottom-color: var(--line); min-height: 58px; }
+.checklist-row input { appearance: none; flex: 0 0 26px; width: 26px; height: 26px; margin: 0; border-radius: 50%;
+  border: 2px solid var(--track); background: var(--card); display: grid; place-items: center; }
+.checklist-row input:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 15px no-repeat; }
+.checklist-row:has(:checked) label { opacity: .55; }
+.checklist-row .button { color: var(--ink); }
+.stepper .icon-button { border: 0; background: var(--card); border-radius: 14px; }
+.recipe-line > .icon-button { color: var(--muted); }
+
+/* Okna dialogowe i powiadomienie na dole */
+dialog { border-radius: 24px; }
+.dialog-actions .button { font-weight: 700; }
+
+@media (max-width: 359px) {
+  .hero--media .hero-value { font-size: 2.1rem; }
+  .silo { flex-basis: 40px; width: 40px; }
+}
+
+/* Pola w białej karcie (Ustawienia): tło strony, żeby było widać, gdzie wpisać. */
+.card .field input, .card .field select, .card .field textarea, .card .value-row, .card .segmented span, .card .chip, .card .theme-row .chip {
+  background-color: var(--md-sys-color-surface); }
+.card .theme-row .chip[aria-pressed="true"] { background: var(--accent-soft); }
+.card h2 { gap: 10px; }
+.card h2 .icon { width: 22px; height: 22px; flex-basis: 22px; }
+.screen-form > .card { padding: 16px; }
