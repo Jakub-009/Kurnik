@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Obrazy widżetu: *_day w układzie jasnym, *_night w ciemnym (layout-night tworzy patch-android.mjs). -->
+<resources>
+    <item name="ku_silo_day" type="id" />
+    <item name="ku_silo_night" type="id" />
+    <item name="ku_text_day" type="id" />
+    <item name="ku_text_night" type="id" />
+    <item name="ku_eggs_day" type="id" />
+    <item name="ku_eggs_night" type="id" />
+</resources>

@@ -2,9 +2,10 @@
 //  - numer i nazwa wersji (z package.json i numeru budowania),
 //  - podpis wydania kluczem z sekretów GitHuba,
 //  - ikonka powiadomień na pasku stanu (wypełniona kura) i ikona aplikacji jako wektor,
-//  - uprawnienia do zapisu kopii w Dokumentach (Android 10 i starsze).
+//  - uprawnienia do zapisu kopii w Dokumentach (Android 10 i starsze),
+//  - widżety na ekranie głównym (pliki z android-extra/, wpisy w manifeście, most w MainActivity).
 // Można uruchamiać wiele razy – zmiany nie dublują się.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const versionName = pkg.version;
@@ -101,6 +102,55 @@ if (!m.includes('requestLegacyExternalStorage')) {
   m = m.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
 }
 if (!m.includes('WRITE_EXTERNAL_STORAGE') || !m.includes('requestLegacyExternalStorage')) throw new Error('Nie udało się dopisać uprawnień do AndroidManifest.xml.');
+// Widżety: klasy Javy i zasoby z android-extra/ (nazwy ku_*, Kurnik*Widget* – nie nadpisują plików Capacitora).
+if (!existsSync('android-extra')) throw new Error('Brak folderu android-extra/ (widżety).');
+cpSync('android-extra/java', 'android/app/src/main/java', { recursive: true });
+cpSync('android-extra/res', 'android/app/src/main/res', { recursive: true });
+// Układy dla trybu ciemnego: te same, tylko obrazy trafiają do *_night (KurnikWidgets.java rysuje obie wersje).
+mkdirSync('android/app/src/main/res/layout-night', { recursive: true });
+for (const name of ['kurnik_widget_large', 'kurnik_widget_small']) {
+  const day = readFileSync(`android-extra/res/layout/${name}.xml`, 'utf8');
+  if (!day.includes('_day"')) throw new Error(`Brak obrazów *_day w ${name}.xml.`);
+  writeFileSync(`android/app/src/main/res/layout-night/${name}.xml`, day.replace(/@\+id\/(ku_\w+)_day"/g, '@+id/$1_night"'));
+}
+const receivers = `
+        <receiver android:name=".KurnikWidgetLarge" android:exported="true" android:label="@string/ku_large_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ku_widget_large" />
+        </receiver>
+        <receiver android:name=".KurnikWidgetSmall" android:exported="true" android:label="@string/ku_small_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ku_widget_small" />
+        </receiver>
+`;
+if (!m.includes('KurnikWidgetLarge')) m = m.replace(/(\n\s*<\/application>)/, receivers.trimEnd() + '$1');
+if (!m.includes('KurnikWidgetSmall')) throw new Error('Nie udało się dopisać widżetów do AndroidManifest.xml.');
 writeFileSync(manifestPath, m);
 
-console.log(`Android: wersja ${versionName} (${versionCode}), podpis, ikona i ikonka powiadomień gotowe.`);
+// Most aplikacja → widżet: wtyczka KurnikWidget musi być zarejestrowana przed super.onCreate.
+const activityPath = 'android/app/src/main/java/pl/jakub009/kurnik/MainActivity.java';
+if (!existsSync(activityPath)) throw new Error('Brak MainActivity.java – sprawdź appId w capacitor.config.json.');
+let activity = readFileSync(activityPath, 'utf8');
+if (!activity.includes('registerPlugin(KurnikWidgetPlugin.class)')) {
+  if (/super\.onCreate\(savedInstanceState\);/.test(activity)) {
+    activity = activity.replace(/(\n(\s*)super\.onCreate\(savedInstanceState\);)/, '\n$2registerPlugin(KurnikWidgetPlugin.class);$1');
+  } else {
+    activity = activity.replace(/public class MainActivity extends BridgeActivity \{\s*\}/, `public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(android.os.Bundle savedInstanceState) {
+        registerPlugin(KurnikWidgetPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}`);
+  }
+}
+if (!activity.includes('registerPlugin(KurnikWidgetPlugin.class)')) throw new Error('Nie udało się dopisać widżetu do MainActivity.java.');
+writeFileSync(activityPath, activity);
+
+console.log(`Android: wersja ${versionName} (${versionCode}), podpis, ikona, ikonka powiadomień i widżety gotowe.`);

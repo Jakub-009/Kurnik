@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kolory widżetów (tło, linia, przycisk-jajko), motyw jasny. Kolory obrazów są w KurnikWidgets.java. -->
+<resources>
+    <color name="ku_bg">#F3EFE6</color>
+    <color name="ku_line">#E2DDCF</color>
+    <color name="ku_amber">#C9772B</color>
+    <color name="ku_on_amber">#FFFFFF</color>
+</resources>

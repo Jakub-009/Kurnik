@@ -564,5 +564,14 @@ export const t = {
     portions: {one: 'porcja', few: 'porcje', many: 'porcji', other: 'porcji'}
   },
   atLeast: 'co najmniej',
-  pcs: 'sztuk'
+  pcs: 'sztuk',
+  // Widżet na ekranie głównym (src/widget.js; etykiety „Pozostała mieszanka”, „Jaja dziś” rysuje Android).
+  widget: {
+    eggsToday: 'Jaja dziś',
+    noEggs: 'Jaja dziś bez wpisu',
+    mixNow: 'Czas mieszać',
+    lastsUntil: date => 'Wystarczy do ' + date,
+    until: date => 'do ' + date,
+    noMix: 'Brak w użyciu'
+  }
 };

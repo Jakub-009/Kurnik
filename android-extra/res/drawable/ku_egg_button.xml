@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tło przycisku wpisu jaj: bursztynowe jajko (ten sam kształt co w KurnikWidgets.Art.egg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="38dp" android:height="46dp" android:viewportWidth="24" android:viewportHeight="25">
+    <path android:fillColor="@color/ku_amber"
+        android:pathData="M12,2C17.5,2 21,10 21,15C21,20.5 17,23 12,23C7,23 3,20.5 3,15C3,10 6.5,2 12,2Z" />
+</vector>

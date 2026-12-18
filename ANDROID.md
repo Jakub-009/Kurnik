@@ -69,6 +69,21 @@ ze wszystkimi sprawami z tego dnia. Dotknięcie otwiera właściwy ekran.
 Prognozy zmieniają się z każdym wpisem, więc po każdym zapisie i otwarciu aplikacji lista przypomnień układa się od nowa.
 Przypomnienia mogą przyjść kilkanaście minut po ustawionej godzinie – Android grupuje je, żeby oszczędzać baterię.
 
+## Widżety (od wersji 2.3.0)
+
+Przytrzymaj puste miejsce na ekranie głównym → **Widżety → Kurnik**:
+
+- **Mieszanka i jaja** (4×2): „silos” z poziomem mieszanki, ile zostało, do kiedy wystarczy, jaja dziś;
+  bursztynowe jajko z plusem otwiera wpis jaj na dziś, reszta widżetu – Start.
+- **Mieszanka** (2×2): silos, ile zostało i do kiedy wystarczy; dotknięcie otwiera Mieszankę.
+
+Widżet liczy zapas na kolejne dni tak jak aplikacja, więc po północy pokazuje aktualny stan, nawet gdy Kurnik nie był
+otwierany. Po zainstalowaniu nowej wersji otwórz raz aplikację – do tego czasu widżet pokazuje „Otwórz Kurnik”.
+Kolory zmieniają się razem z trybem ciemnym telefonu (nie z ustawieniem motywu w aplikacji).
+
+Kod: `src/widget.js` (teksty dla widżetu), `android-extra/` (część Androida, kopiowana przy budowaniu przez
+`scripts/patch-android.mjs`; czcionka to podzbiór Google Sans z `fonts/`).
+
 ## Kopia automatyczna
 
 Przy otwarciu aplikacji, jeśli od poprzedniej minęło 7 dni, zapisuje się plik w **Dokumenty/Kurnik**

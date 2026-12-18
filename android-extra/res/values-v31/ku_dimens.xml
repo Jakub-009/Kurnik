@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Od Androida 12 zaokrąglenie takie jak w innych widżetach telefonu. -->
+<resources>
+    <dimen name="ku_radius">@android:dimen/system_app_widget_background_radius</dimen>
+</resources>

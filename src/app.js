@@ -4,12 +4,13 @@ import {loadData, openDatabase, refreshPrices, saveData, stores} from './db.js';
 import {derive, setCurrent} from './model.js';
 import * as native from './native.js';
 import {notifyConfig, reminderPlan} from './reminders.js';
+import {widgetSnapshot} from './widget.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
 import {FieldError, haptic, html, showFormError} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '2.2.0';
+const version = '2.3.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -451,6 +452,7 @@ function rescheduleSoon() {
   clearTimeout(rescheduleTimer);
   rescheduleTimer = setTimeout(() => {
     const today = isoDate();
+    native.updateWidget(widgetSnapshot(data,today));
     const config = notifyConfig(data.settings[0]);
     native.schedule(reminderPlan(data,derive(data,today),today,config),config).catch(() => {});
   },800);
@@ -510,6 +512,14 @@ native.onNotificationTap(extra => {
   if (!extra.route) return;
   if (!data) { pendingRoute = extra.route; return; }
   run(() => go(extra.route));
+});
+
+// Dotknięcie widżetu: jajko z plusem – wpis jaj na dziś, 2×2 – Mieszanka, reszta – Start.
+const widgetRoutes = {start:'start', feed:'feed', eggs:'egg-form/new/start'};
+native.onWidgetTap(target => {
+  const next = widgetRoutes[target];
+  if (!data) { pendingRoute = next; return; }
+  run(() => go(next));
 });
 
 native.applyTheme();

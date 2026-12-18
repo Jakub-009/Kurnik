@@ -9,6 +9,7 @@ import {defaultSun, normalizeData} from '../src/migrate.js';
 import {derive, eggPeriod, mergeBatches, mergeCandidates, putBatch, removeBatch} from '../src/model.js';
 import {batchView, cohortView, coopView, eggsView, feed, ingredientView, movementDetail, recipeView, start, warehouse} from '../src/views.js';
 import {checkForm, eggForm, mixForm, movementForm} from '../src/forms.js';
+import {widgetSnapshot} from '../src/widget.js';
 import * as fmt from '../ui/format.js';
 
 const today = '2026-11-22';
@@ -927,4 +928,29 @@ test('2.2 – powiadomienia: tytuł mówi, co się dzieje; kilka spraw jednego d
   assert.equal(t.needFor(fmt.monthsCount(1)), 'Zapotrzebowanie na 1 miesiąc');
   assert.equal(t.needFor(fmt.monthsCount(5)), 'Zapotrzebowanie na 5 miesięcy');
   assert.ok(day);
+});
+
+test('2.3 – widżet: zapas mieszanki, data końca i jaja na dziś i kolejne dni', () => {
+  const {data, composition} = fixture();
+  assert.equal(widgetSnapshot(data, today).days[0].until, 'Brak mieszanki w użyciu');
+  data.cohorts.push(record({name:'Stado', hens:31, roosters:5, dateKind:'initial', date:'2024-01-01', weeks:null, mark:'', notes:'', rearing:null}));
+  batchOf(data, composition, {date:'2026-11-20', mass:100000});
+  data.eggs.push(record({date:today, count:12}));
+  const {days} = widgetSnapshot(data, today);
+  assert.equal(days.length, 14);
+  const [first, second] = days;
+  const ctx = ctxOf(data);
+  const end = ctx.derived.runsOutAt;
+  assert.equal(first.date, today);
+  assert.equal(first.mix, fmt.mass(ctx.derived.mixed));
+  assert.equal(first.of, 'z 100 kg');
+  assert.match(first.until, /^Wystarczy do \d/);
+  assert.ok(first.level > 0 && first.level < 1);
+  assert.equal(first.eggs, '12');
+  assert.equal(second.eggs, '–');
+  assert.ok(second.level < first.level, 'zapas maleje z dnia na dzień');
+  assert.ok(Number.isFinite(end));
+  const empty = widgetSnapshot(data, '2027-03-01').days[0];
+  assert.equal(empty.until, 'Czas mieszać');
+  assert.equal(empty.low, true);
 });

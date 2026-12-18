@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ku_large_label">Mieszanka i jaja</string>
+    <string name="ku_large_desc">Pozostała mieszanka, do kiedy wystarczy, jaja dziś i wpis jaj</string>
+    <string name="ku_small_label">Mieszanka</string>
+    <string name="ku_small_desc">Pozostała mieszanka i do kiedy wystarczy</string>
+    <string name="ku_enter_eggs">Wpisz jaja</string>
+</resources>
